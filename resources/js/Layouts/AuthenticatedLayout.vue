@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GameInviteToasts from '@/Components/Notifications/GameInviteToasts.vue';
 import { ref } from 'vue';
 import KeelerLogo from '@/Components/KeelerLogo.vue';
 import { Link, usePage } from '@inertiajs/vue3';
@@ -175,5 +176,7 @@ const initials = user.name
                 <slot />
             </main>
         </div>
+
+        <GameInviteToasts />
     </div>
 </template>
