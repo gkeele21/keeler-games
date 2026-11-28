@@ -6,11 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Models\Scorekeeper\Player;
 use App\Models\Scorekeeper\ScoredGame;
 use App\Models\Scorekeeper\ScoredGameCompetitor;
+use App\Services\Scorekeeper\ScoreGameService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class CompetitorController extends Controller
 {
+    public function __construct(private ScoreGameService $service)
+    {
+    }
+
     /**
      * Add a competitor to an in-progress game: a new player column (individual
      * game) or a new team (team game).
@@ -36,6 +41,7 @@ class CompetitorController extends Controller
         $scoredGame->competitors()
             ->create(['name' => $player->name, 'display_order' => $order])
             ->players()->attach($playerId);
+        $this->service->notifyAddedPlayers($scoredGame, [$playerId], $request->user());
 
         return back()->with('success', 'Player added.');
     }
@@ -67,7 +73,9 @@ class CompetitorController extends Controller
         abort_unless($scoredGame->team_based, 422, 'This game is not team-based.');
         abort_unless($competitor->game_id === $scoredGame->id, 404);
 
-        $competitor->players()->attach($this->resolvePlayerId($request, $scoredGame));
+        $playerId = $this->resolvePlayerId($request, $scoredGame);
+        $competitor->players()->attach($playerId);
+        $this->service->notifyAddedPlayers($scoredGame, [$playerId], $request->user());
 
         return back()->with('success', 'Player added to team.');
     }

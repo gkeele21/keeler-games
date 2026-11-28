@@ -9,6 +9,7 @@ use App\Models\Scorekeeper\Household;
 use App\Models\Scorekeeper\Round;
 use App\Models\Scorekeeper\ScoredGame;
 use App\Models\User;
+use App\Notifications\AddedToScoredGame;
 use App\Services\Scorekeeper\ScoreGameService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -134,6 +135,12 @@ class ScoredGameController extends Controller
             $validated['played_at'] ?? null,
         );
 
+        $this->service->notifyAddedPlayers(
+            $game,
+            array_merge(...array_column($competitors, 'player_ids')),
+            $request->user(),
+        );
+
         return redirect()
             ->route('scorekeeper.games.show', $game)
             ->with('success', 'Game started.');
@@ -194,6 +201,12 @@ class ScoredGameController extends Controller
     public function show(Request $request, ScoredGame $scoredGame): Response
     {
         $this->ensureMember($request, $scoredGame->household);
+
+        // Opening the game answers any "you've been added" notice for it.
+        $request->user()->unreadNotifications()
+            ->where('type', AddedToScoredGame::class)
+            ->where('data->game_id', $scoredGame->id)
+            ->update(['read_at' => now()]);
 
         $scoredGame->load(['competitors.players', 'rounds.scores']);
 

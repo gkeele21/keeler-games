@@ -1,4 +1,5 @@
 <script setup>
+import GameInviteToasts from '@/Components/Notifications/GameInviteToasts.vue';
 import { ref, computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import Navigation from '@/Components/Base/Navigation.vue';
@@ -94,6 +95,8 @@ const user = computed(() => page.props.auth.user);
                 <slot />
             </main>
         </div>
+
+        <GameInviteToasts />
 
         <!-- Preferences Modal -->
         <PreferencesModal :show="showPreferences" @close="showPreferences = false" />

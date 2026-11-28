@@ -4,6 +4,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DisplayController;
 use App\Http\Controllers\GameSessionController;
 use App\Http\Controllers\HostController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\QuestionController;
@@ -29,6 +30,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/password', [\App\Http\Controllers\Auth\PasswordController::class, 'store'])->name('password.set');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // In-app notifications ("you've been added to a game")
+    Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
+    Route::post('/notifications/{notification}/dismiss', [NotificationController::class, 'dismiss'])->name('notifications.dismiss');
 
     // Game Session Management
     Route::get('/games', [GameSessionController::class, 'index'])->name('games.index');

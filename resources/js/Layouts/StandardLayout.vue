@@ -15,6 +15,7 @@ import PreferencesModal from '@/Components/PropOff/Domain/PreferencesModal.vue';
 import Modal from '@/Components/Base/Modal.vue';
 import Button from '@/Components/Base/Button.vue';
 import Icon from '@/Components/Base/Icon.vue';
+import GameInviteToasts from '@/Components/Notifications/GameInviteToasts.vue';
 import { useTheme } from '@/composables/useTheme';
 
 interface NavItem {
@@ -124,6 +125,8 @@ const isActive = (item: NavItem) => {
                 <slot />
             </main>
         </div>
+
+        <GameInviteToasts />
 
         <!-- Accent / background preferences (gear) -->
         <PreferencesModal :show="showPreferences" @close="showPreferences = false" />

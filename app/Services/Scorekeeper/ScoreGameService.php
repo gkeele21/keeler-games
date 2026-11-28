@@ -8,6 +8,7 @@ use App\Models\Scorekeeper\Round;
 use App\Models\Scorekeeper\RoundScore;
 use App\Models\Scorekeeper\ScoredGame;
 use App\Models\User;
+use App\Notifications\AddedToScoredGame;
 use Illuminate\Support\Facades\DB;
 
 class ScoreGameService
@@ -58,6 +59,27 @@ class ScoreGameService
 
             return $game;
         });
+    }
+
+    /**
+     * Tell the people behind these roster players that they've been added to
+     * the game. Only accounts that belong to the household get one (anyone
+     * else couldn't open the game), and never the person doing the adding.
+     *
+     * @param  array<int>  $playerIds
+     */
+    public function notifyAddedPlayers(ScoredGame $game, array $playerIds, User $addedBy): void
+    {
+        $userIds = $game->household->players()
+            ->whereIn('players.id', $playerIds)
+            ->whereNotNull('user_id')
+            ->where('user_id', '!=', $addedBy->id)
+            ->pluck('user_id');
+
+        $game->household->members()
+            ->whereIn('users.id', $userIds)
+            ->get()
+            ->each->notify(new AddedToScoredGame($game, $addedBy));
     }
 
     public function addRound(ScoredGame $game): Round

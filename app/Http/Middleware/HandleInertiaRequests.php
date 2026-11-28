@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Notifications\AddedToScoredGame;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -44,6 +45,22 @@ class HandleInertiaRequests extends Middleware
                 'step' => fn () => $request->session()->get('step'),
                 'verifyEntry' => fn () => $request->session()->get('verifyEntry'),
             ],
+            // "You've been added to a game" notices, shown as toasts until
+            // opened or dismissed. Layouts poll just this prop.
+            'gameInvites' => fn () => $request->user()
+                ?->unreadNotifications()
+                ->where('type', AddedToScoredGame::class)
+                ->latest()
+                ->limit(5)
+                ->get()
+                ->map(fn ($n) => [
+                    'id'             => $n->id,
+                    'game_name'      => $n->data['game_name'] ?? 'a game',
+                    'household_name' => $n->data['household_name'] ?? null,
+                    'added_by'       => $n->data['added_by'] ?? null,
+                    'url'            => route('notifications.open', $n->id),
+                ])
+                ->values() ?? [],
             // Scorekeeper household switcher (band dropdown).
             'households' => fn () => $request->user()
                 ?->households()
