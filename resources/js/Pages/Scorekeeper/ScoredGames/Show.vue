@@ -7,6 +7,7 @@ import InputLabel from '@/Components/Scorekeeper/InputLabel.vue';
 import PrimaryButton from '@/Components/Scorekeeper/PrimaryButton.vue';
 import SecondaryButton from '@/Components/Scorekeeper/SecondaryButton.vue';
 import TextInput from '@/Components/Scorekeeper/TextInput.vue';
+import { usePointerReorder } from '@/composables/usePointerReorder';
 import { playerColorAt } from '@/scorekeeperColors';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
@@ -449,34 +450,16 @@ const moveCompetitor = (index: number, direction: -1 | 1) => {
     applyOrder(ids);
 };
 
-// Drag-and-drop reordering (handle-initiated so inner inputs stay usable).
-const dragIndex = ref<number | null>(null);
-const dragOverIndex = ref<number | null>(null);
-const onDragStart = (index: number, event: DragEvent) => {
-    dragIndex.value = index;
-    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-};
-const onDragOver = (index: number) => {
-    dragOverIndex.value = index;
-};
-const onDrop = (toIndex: number) => {
-    const from = dragIndex.value;
-    dragIndex.value = null;
-    dragOverIndex.value = null;
-    if (from === null || from === toIndex) return;
-    const ids = props.competitors.map((c) => c.id);
-    const [moved] = ids.splice(from, 1);
-    ids.splice(toIndex, 0, moved);
-    applyOrder(ids);
-};
-const onDragEnd = () => {
-    dragIndex.value = null;
-    dragOverIndex.value = null;
-};
-const isDropTarget = (index: number) =>
-    dragOverIndex.value === index &&
-    dragIndex.value !== null &&
-    dragIndex.value !== index;
+// Drag-to-reorder from the ⠿ handle (handle-initiated so inner inputs stay
+// usable). Pointer events, so it works with a finger on phones too.
+const { startDrag, isDragging, isDropTarget } = usePointerReorder(
+    (from, to) => {
+        const ids = props.competitors.map((c) => c.id);
+        const [moved] = ids.splice(from, 1);
+        ids.splice(to, 0, moved);
+        applyOrder(ids);
+    },
+);
 
 const addRound = () => {
     router.post(
@@ -1235,20 +1218,21 @@ const deleteGame = () => {
                             v-for="(c, ci) in competitors"
                             :key="c.id"
                             class="rounded-md border border-border p-3"
-                            :class="{ 'ring-2 ring-primary': isDropTarget(ci) }"
-                            @dragover.prevent="onDragOver(ci)"
-                            @drop.prevent="onDrop(ci)"
-                            @dragend="onDragEnd"
+                            :class="{
+                                'ring-2 ring-primary': isDropTarget(ci),
+                                'opacity-50': isDragging(ci),
+                            }"
+                            :data-reorder-index="ci"
                         >
                             <div class="flex items-center justify-between">
                                 <span
                                     class="flex items-center gap-2 font-medium text-body"
                                 >
                                     <span
-                                        class="cursor-grab select-none text-subtle active:cursor-grabbing"
-                                        draggable="true"
+                                        class="-m-2 cursor-grab touch-none select-none p-2 text-lg leading-none text-subtle active:cursor-grabbing"
                                         title="Drag to reorder"
-                                        @dragstart="onDragStart(ci, $event)"
+                                        aria-hidden="true"
+                                        @pointerdown="startDrag(ci, $event)"
                                         >⠿</span
                                     >
                                     <span
@@ -1352,19 +1336,20 @@ const deleteGame = () => {
                                 v-for="(c, ci) in competitors"
                                 :key="c.id"
                                 class="flex items-center justify-between rounded text-sm"
-                                :class="{ 'ring-2 ring-primary': isDropTarget(ci) }"
-                                @dragover.prevent="onDragOver(ci)"
-                                @drop.prevent="onDrop(ci)"
-                                @dragend="onDragEnd"
+                                :class="{
+                                    'ring-2 ring-primary': isDropTarget(ci),
+                                    'opacity-50': isDragging(ci),
+                                }"
+                                :data-reorder-index="ci"
                             >
                                 <span
                                     class="flex items-center gap-2 text-body"
                                 >
                                     <span
-                                        class="cursor-grab select-none text-subtle active:cursor-grabbing"
-                                        draggable="true"
+                                        class="cursor-grab touch-none select-none px-2 py-1.5 text-lg leading-none text-subtle active:cursor-grabbing"
                                         title="Drag to reorder"
-                                        @dragstart="onDragStart(ci, $event)"
+                                        aria-hidden="true"
+                                        @pointerdown="startDrag(ci, $event)"
                                         >⠿</span
                                     >
                                     <span
