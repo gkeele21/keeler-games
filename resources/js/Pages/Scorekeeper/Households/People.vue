@@ -2,7 +2,9 @@
 import DangerButton from '@/Components/Scorekeeper/DangerButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/Scorekeeper/InputLabel.vue';
-import InvitePlayerControl from '@/Components/Scorekeeper/InvitePlayerControl.vue';
+import InvitePlayerControl, {
+    type PendingInvite,
+} from '@/Components/Scorekeeper/InvitePlayerControl.vue';
 import PrimaryButton from '@/Components/Scorekeeper/PrimaryButton.vue';
 import ScorekeeperLayout from '@/Layouts/ScorekeeperLayout.vue';
 import SecondaryButton from '@/Components/Scorekeeper/SecondaryButton.vue';
@@ -18,6 +20,7 @@ const props = defineProps<{
         has_account: boolean;
         email: string | null;
         role: string | null;
+        invite: PendingInvite | null;
     }>;
     isOwner: boolean;
     suggestions: Array<{
@@ -230,7 +233,9 @@ const rename = () => {
                                     {{ person.email }}
                                 </p>
                             </div>
-                            <span class="flex items-center gap-3">
+                            <span
+                                class="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1"
+                            >
                                 <InvitePlayerControl
                                     v-if="
                                         !person.has_account &&
@@ -238,6 +243,7 @@ const rename = () => {
                                     "
                                     :household-id="household.id"
                                     :player-id="person.player_id"
+                                    :invite="person.invite"
                                 />
                                 <DangerButton
                                     v-if="person.player_id !== null"

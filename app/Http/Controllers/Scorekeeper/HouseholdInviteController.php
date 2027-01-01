@@ -34,28 +34,60 @@ class HouseholdInviteController extends Controller
             $playerId = $player->id;
         }
 
-        $invite = HouseholdInvite::create([
+        $email = strtolower($validated['email']);
+        $pending = HouseholdInvite::pending()
+            ->where('household_id', $household->id)
+            ->where('player_id', $playerId);
+
+        // Inviting a player who already has an invite out either resends it or
+        // replaces it with one to another address; that's for scorekeepers.
+        $resend = null;
+        if ($playerId !== null && (clone $pending)->exists()) {
+            abort_unless($household->isScorer($request->user()), 403, 'Only a scorekeeper can change this invite.');
+            $resend = (clone $pending)->where('email', $email)
+                ->latest('updated_at')->latest('id')->first();
+        }
+
+        // A resend keeps the link from the first email working.
+        $invite = $resend ?? new HouseholdInvite([
             'household_id'       => $household->id,
-            'email'              => strtolower($validated['email']),
+            'email'              => $email,
             'invited_by_user_id' => $request->user()->id,
             'role'               => $validated['role'] ?? ($playerId ? 'guest' : 'member'),
             'player_id'          => $playerId,
             'token'              => Str::random(48),
-            'expires_at'         => now()->addDays(14),
         ]);
+        // The email states the expiry date, so set it first — but a resend is
+        // only saved once it has actually gone out.
+        $invite->expires_at = now()->addDays(14);
+        if (! $resend) {
+            $invite->save();
+        }
 
         try {
             Mail::to($invite->email)
                 ->send(new HouseholdInvitation($invite->load(['household', 'invitedBy', 'player'])));
         } catch (\Throwable $e) {
             // Mail failure shouldn't 500 — surface it on the form instead.
-            // The unsent invite is removed so a retry starts clean.
+            // An unsent new invite is removed so a retry starts clean; one
+            // that was being resent is still good, so it stays as it was.
             report($e);
-            $invite->delete();
+            if (! $resend) {
+                $invite->delete();
+            }
 
             return back()->withErrors([
                 'email' => 'The invite email could not be sent. Please try again in a moment.',
             ]);
+        }
+
+        if ($resend) {
+            // touch() because updated_at is the sent date.
+            $invite->touch();
+        }
+        if ($playerId !== null) {
+            // Sent somewhere else now, so a mistyped address can't be used.
+            (clone $pending)->where('email', '!=', $email)->update(['expires_at' => now()]);
         }
 
         return back()->with('success', "Invitation sent to {$invite->email}.");

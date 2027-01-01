@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import AddPlayerControl from '@/Components/Scorekeeper/AddPlayerControl.vue';
-import InvitePlayerControl from '@/Components/Scorekeeper/InvitePlayerControl.vue';
+import InvitePlayerControl, {
+    type PendingInvite,
+} from '@/Components/Scorekeeper/InvitePlayerControl.vue';
 import ScorekeeperLayout from '@/Layouts/ScorekeeperLayout.vue';
 import DoublesPicker from '@/Components/Scorekeeper/DoublesPicker.vue';
 import RoundDouble from '@/Components/Scorekeeper/RoundDouble.vue';
@@ -25,7 +27,12 @@ interface Competitor {
     id: number;
     name: string;
     display_order: number;
-    members: Array<{ id: number; name: string; has_account: boolean }>;
+    members: Array<{
+        id: number;
+        name: string;
+        has_account: boolean;
+        invite: PendingInvite | null;
+    }>;
 }
 interface Round {
     id: number;
@@ -1434,11 +1441,12 @@ const deleteGame = () => {
                                     <span class="text-body">{{
                                         m.name
                                     }}</span>
-                                    <span class="flex items-center gap-3">
+                                    <span class="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
                                         <InvitePlayerControl
                                             v-if="!m.has_account"
                                             :household-id="household.id"
                                             :player-id="m.id"
+                                            :invite="m.invite"
                                         />
                                         <button
                                             type="button"
@@ -1511,7 +1519,7 @@ const deleteGame = () => {
                                     ></span>
                                     {{ c.name }}
                                 </span>
-                                <div class="flex items-center gap-3">
+                                <div class="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
                                     <InvitePlayerControl
                                         v-if="
                                             c.members[0] &&
@@ -1519,6 +1527,7 @@ const deleteGame = () => {
                                         "
                                         :household-id="household.id"
                                         :player-id="c.members[0].id"
+                                        :invite="c.members[0].invite"
                                     />
                                     <div class="flex gap-1">
                                         <button
@@ -1598,6 +1607,7 @@ const deleteGame = () => {
                             <InvitePlayerControl
                                 :household-id="household.id"
                                 :player-id="m.id"
+                                :invite="m.invite"
                             />
                         </li>
                     </ul>
