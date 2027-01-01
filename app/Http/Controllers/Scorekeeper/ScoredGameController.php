@@ -13,6 +13,7 @@ use App\Notifications\AddedToScoredGame;
 use App\Services\Scorekeeper\ScoreGameService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -420,6 +421,44 @@ class ScoredGameController extends Controller
         $this->service->complete($scoredGame);
 
         return back()->with('success', 'Game completed.');
+    }
+
+    /**
+     * Start the same game over with the same people in the same order. The
+     * finished game is left as it is.
+     */
+    public function playAgain(Request $request, ScoredGame $scoredGame)
+    {
+        $this->ensureScorer($request, $scoredGame->household);
+        abort_unless($scoredGame->is_complete, 403, 'Finish this game first.');
+
+        $validated = $request->validate([
+            'played_at' => 'nullable|date',
+        ]);
+
+        $competitors = $this->service->rematchCompetitors($scoredGame);
+        if (count($competitors) < 2) {
+            throw ValidationException::withMessages([
+                'play_again' => 'Not enough of these players are still on the roster to play again.',
+            ]);
+        }
+
+        $game = $this->service->startRematch(
+            $scoredGame,
+            $competitors,
+            $request->user(),
+            $validated['played_at'] ?? null,
+        );
+
+        $this->service->notifyAddedPlayers(
+            $game,
+            array_merge(...array_column($competitors, 'player_ids')),
+            $request->user(),
+        );
+
+        return redirect()
+            ->route('scorekeeper.games.show', $game)
+            ->with('success', 'New game started with the same players.');
     }
 
     /**

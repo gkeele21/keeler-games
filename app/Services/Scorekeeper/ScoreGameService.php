@@ -28,22 +28,80 @@ class ScoreGameService
         User $creator,
         ?string $playedAt = null,
     ): ScoredGame {
-        return DB::transaction(function () use ($household, $template, $competitors, $creator, $playedAt) {
+        return $this->createGame([
+            'household_id'           => $household->id,
+            'game_template_id'       => $template->id,
+            'template_name_snapshot' => $template->name,
+            'base_game_type'         => $template->gameType?->name,
+            'target_score'           => $template->target_score,
+            'low_score_wins'         => $template->low_score_wins,
+            'max_rounds'             => $template->max_rounds,
+            'score_fields'           => $template->score_fields,
+            'team_based'             => $template->team_based,
+            'allow_self_scoring'     => (bool) $template->allow_self_scoring,
+        ], $competitors, $creator, $playedAt);
+    }
+
+    /**
+     * Start a fresh game with the same rules, players/teams and order as an
+     * earlier one. The rules come from that game's own snapshot rather than
+     * its template, which may have been edited or deleted since.
+     *
+     * @param  array<int, array{name: string, player_ids: array<int>}>  $competitors  see rematchCompetitors()
+     */
+    public function startRematch(
+        ScoredGame $previous,
+        array $competitors,
+        User $creator,
+        ?string $playedAt = null,
+    ): ScoredGame {
+        return $this->createGame($previous->only([
+            'household_id',
+            'game_template_id',
+            'template_name_snapshot',
+            'base_game_type',
+            'target_score',
+            'low_score_wins',
+            'max_rounds',
+            'score_fields',
+            'team_based',
+            'allow_self_scoring',
+        ]), $competitors, $creator, $playedAt);
+    }
+
+    /**
+     * The players/teams of a game in column order, ready to start another one.
+     * Columns whose players have all since been deleted from the roster are
+     * left out, because nobody is there to play them.
+     *
+     * @return array<int, array{name: string, player_ids: array<int>}>
+     */
+    public function rematchCompetitors(ScoredGame $game): array
+    {
+        return $game->competitors()->with('players')->get()
+            ->filter(fn ($c) => $c->players->isNotEmpty())
+            ->map(fn ($c) => [
+                // Individual columns follow the player's current name.
+                'name'       => $game->team_based ? $c->name : $c->players->first()->name,
+                'player_ids' => $c->players->pluck('id')->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $config  the game's snapshotted identity and rules
+     * @param  array<int, array{name: string, player_ids: array<int>}>  $competitors
+     */
+    private function createGame(array $config, array $competitors, User $creator, ?string $playedAt): ScoredGame
+    {
+        return DB::transaction(function () use ($config, $competitors, $creator, $playedAt) {
             $game = ScoredGame::create([
-                'household_id'           => $household->id,
-                'game_template_id'       => $template->id,
-                'template_name_snapshot' => $template->name,
-                'base_game_type'         => $template->gameType?->name,
-                'target_score'           => $template->target_score,
-                'low_score_wins'         => $template->low_score_wins,
-                'max_rounds'             => $template->max_rounds,
-                'score_fields'           => $template->score_fields,
-                'team_based'             => $template->team_based,
-                'allow_self_scoring'     => (bool) $template->allow_self_scoring,
+                ...$config,
                 // Play date: backdatable so past game nights can be recorded.
-                'started_at'             => $playedAt ? \Carbon\Carbon::parse($playedAt) : now(),
-                'is_complete'            => false,
-                'created_by_user_id'     => $creator->id,
+                'started_at'         => $playedAt ? \Carbon\Carbon::parse($playedAt) : now(),
+                'is_complete'        => false,
+                'created_by_user_id' => $creator->id,
             ]);
 
             $order = 1;
