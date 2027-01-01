@@ -221,6 +221,8 @@ class ScoredGameController extends Controller
         // First-name-only display, disambiguated across everyone in the game.
         $display = $this->service->displayNames($scoredGame->competitors->flatMap->players);
 
+        $invites = $scoredGame->household->pendingPlayerInvites($request->user());
+
         $competitors = $scoredGame->competitors->map(fn ($c) => [
             'id'            => $c->id,
             // Individual columns show the player's short name; teams keep
@@ -233,6 +235,7 @@ class ScoredGameController extends Controller
                 'id'          => $p->id,
                 'name'        => $display[$p->id] ?? $p->name,
                 'has_account' => $p->user_id !== null,
+                'invite'      => $p->user_id ? null : ($invites[$p->id] ?? null),
             ])->values(),
         ])->values();
 

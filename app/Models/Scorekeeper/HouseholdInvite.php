@@ -3,6 +3,7 @@
 namespace App\Models\Scorekeeper;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -26,6 +27,12 @@ class HouseholdInvite extends Model
             'expires_at'  => 'datetime',
             'accepted_at' => 'datetime',
         ];
+    }
+
+    /** Sent, but not accepted or expired yet. */
+    public function scopePending(Builder $query): Builder
+    {
+        return $query->whereNull('accepted_at')->where('expires_at', '>', now());
     }
 
     public function household(): BelongsTo

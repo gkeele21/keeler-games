@@ -113,6 +113,7 @@ class HouseholdController extends Controller
         $this->ensureMember($request, $household);
 
         $members = $household->members()->get()->keyBy('id');
+        $invites = $household->pendingPlayerInvites($request->user());
 
         // One row per person. Roster players first — linked ones carry their
         // account's email and role.
@@ -120,7 +121,7 @@ class HouseholdController extends Controller
             ->where('is_guest', false)
             ->orderBy('name')
             ->get(['id', 'name', 'user_id'])
-            ->map(function ($p) use ($members) {
+            ->map(function ($p) use ($members, $invites) {
                 $user = $p->user_id ? $members->get($p->user_id) : null;
 
                 return [
@@ -129,6 +130,7 @@ class HouseholdController extends Controller
                     'has_account' => $p->user_id !== null,
                     'email'       => $user?->email,
                     'role'        => $user?->pivot->role,
+                    'invite'      => $p->user_id ? null : ($invites[$p->id] ?? null),
                 ];
             });
 
@@ -143,6 +145,7 @@ class HouseholdController extends Controller
                 'has_account' => true,
                 'email'       => $u->email,
                 'role'        => $u->pivot->role,
+                'invite'      => null,
             ])
             ->values();
 

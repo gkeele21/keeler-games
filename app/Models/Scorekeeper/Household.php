@@ -32,6 +32,32 @@ class Household extends Model
         return $this->hasMany(HouseholdInvite::class);
     }
 
+    /**
+     * The invite each roster player is still waiting on, keyed by player id.
+     * Only scorers get the email address; guests just see that one is out.
+     *
+     * @return array<int, array{email: string|null, sent_at: string}>
+     */
+    public function pendingPlayerInvites(User $viewer): array
+    {
+        $showEmail = $this->isScorer($viewer);
+
+        return $this->invites()->pending()
+            ->whereNotNull('player_id')
+            // Resending touches the invite, so updated_at is when it last
+            // went out. Oldest first: the newest wins each player's key.
+            ->orderBy('updated_at')
+            ->orderBy('id')
+            ->get()
+            ->mapWithKeys(fn (HouseholdInvite $invite) => [
+                $invite->player_id => [
+                    'email'   => $showEmail ? $invite->email : null,
+                    'sent_at' => $invite->updated_at->toIso8601String(),
+                ],
+            ])
+            ->all();
+    }
+
     public function players(): HasMany
     {
         return $this->hasMany(Player::class);
