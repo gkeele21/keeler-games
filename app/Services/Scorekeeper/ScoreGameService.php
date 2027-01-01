@@ -90,6 +90,38 @@ class ScoreGameService
     }
 
     /**
+     * Who played the household's most recent game, in playing order, so the
+     * New Game screen can offer the same group again. Null when there is no
+     * earlier game or its players have all left the roster.
+     *
+     * @return array{team_based: bool, competitors: array<int, array{name: string, players: array<int, array{id: int, name: string}>}>}|null
+     */
+    public function lastGroup(Household $household): ?array
+    {
+        // Same "newest" as the games list: play date first, so recording an
+        // old game doesn't make it the last one played.
+        $game = $household->scoredGames()
+            ->with('competitors.players')
+            ->orderByDesc('started_at')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+
+        $competitors = $game?->competitors
+            ->filter(fn ($c) => $c->players->isNotEmpty())
+            ->map(fn ($c) => [
+                'name'    => $c->name,
+                'players' => $c->players->map->only(['id', 'name'])->values()->all(),
+            ])
+            ->values()
+            ->all();
+
+        return $competitors
+            ? ['team_based' => $game->team_based, 'competitors' => $competitors]
+            : null;
+    }
+
+    /**
      * @param  array<string, mixed>  $config  the game's snapshotted identity and rules
      * @param  array<int, array{name: string, player_ids: array<int>}>  $competitors
      */
