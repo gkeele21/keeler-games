@@ -71,6 +71,8 @@ Route::prefix('scorekeeper')->name('scorekeeper.')->group(function () {
             ->name('games.scores.update');
         Route::post('games/{scoredGame}/complete', [ScoredGameController::class, 'complete'])
             ->name('games.complete');
+        Route::post('games/{scoredGame}/play-again', [ScoredGameController::class, 'playAgain'])
+            ->name('games.play-again');
         Route::patch('games/{scoredGame}/play-date', [ScoredGameController::class, 'updatePlayDate'])
             ->name('games.playdate.update');
         Route::delete('games/{scoredGame}', [ScoredGameController::class, 'destroy'])

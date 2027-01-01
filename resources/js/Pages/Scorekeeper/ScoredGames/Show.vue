@@ -623,6 +623,22 @@ const completeGame = () => {
     );
 };
 
+// Same game, same people, same order: opens a fresh scorecard at round 1.
+const playAgainForm = useForm({});
+const playAgainError = computed(
+    () => (playAgainForm.errors as Record<string, string>).play_again,
+);
+const playAgain = () => {
+    // The device's own calendar day, not UTC (which is already tomorrow
+    // on a US game night).
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    playAgainForm
+        .transform(() => ({ played_at: today }))
+        .post(route('scorekeeper.games.play-again', props.game.id));
+};
+
 const deleteGame = () => {
     if (
         !confirm(
@@ -713,11 +729,28 @@ const deleteGame = () => {
                     v-if="game.is_complete"
                     class="rounded-lg border border-gold/40 bg-gold/10 p-4 text-gold"
                 >
-                    <span class="font-semibold">
-                        {{ winners.length > 1 ? 'Tie:' : 'Winner:' }}
-                    </span>
-                    {{ winners.map((w) => w.name).join(', ') }}
-                    <span v-if="winners.length">({{ winners[0].total }})</span>
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <span class="font-semibold">
+                                {{ winners.length > 1 ? 'Tie:' : 'Winner:' }}
+                            </span>
+                            {{ winners.map((w) => w.name).join(', ') }}
+                            <span v-if="winners.length"
+                                >({{ winners[0].total }})</span
+                            >
+                        </div>
+                        <PrimaryButton
+                            v-if="can.score_all"
+                            type="button"
+                            class="shrink-0"
+                            :disabled="playAgainForm.processing"
+                            @click="playAgain"
+                            >Play again</PrimaryButton
+                        >
+                    </div>
+                    <p v-if="playAgainError" class="mt-2 text-sm text-danger">
+                        {{ playAgainError }}
+                    </p>
                 </div>
 
                 <!-- Completion suggestion -->
