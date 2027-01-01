@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<!-- Review link: https://claude.ai/artifact/CmqwPoW77H2AM4hTN76Ufs -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dominoes doubles picker</title>
+<meta name="claude:search" content="Clickable mockup of a dominoes scorecard in the Scorekeeper app. Shows which doubles are used or left, lets you pick the double for each round or count down in order, and includes the template setting. Dark app screens; also called a Mexican Train score sheet mockup.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<script src="https://cdn.tailwindcss.com/3.4.17?plugins=forms"></script>
+<script>
+// Tokens copied from tailwind.config.js and resources/css/app.css
+const c = n => `rgb(var(--color-${n}) / <alpha-value>)`;
+tailwind.config = { theme: { extend: {
+  fontFamily: { sans: ['Figtree', 'system-ui', 'sans-serif'] },
+  colors: {
+    primary: { DEFAULT: c('primary'), hover: c('primary-hover') },
+    danger: c('danger'), info: c('info'), gold: c('gold'), bg: c('bg'),
+    surface: { DEFAULT: c('surface'), elevated: c('surface-elevated'), overlay: c('surface-overlay'), inset: c('surface-inset'), header: c('surface-header') },
+    body: c('text'), muted: c('text-muted'), subtle: c('text-subtle'),
+    border: { DEFAULT: c('border'), strong: c('border-strong') },
+  } } } };
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --color-bg: 64 64 64; --color-surface: 31 31 31; --color-surface-elevated: 38 38 38;
+  --color-surface-overlay: 51 51 51; --color-surface-inset: 15 15 15; --color-surface-header: 23 23 23;
+  --color-text: 245 245 245; --color-text-muted: 163 163 163; --color-text-subtle: 115 115 115;
+  --color-border: 64 64 64; --color-border-strong: 82 82 82;
+  --color-danger: 239 68 68; --color-info: 59 130 246; --color-gold: 234 179 8;
+  --color-primary: 87 208 37; --color-primary-hover: 77 184 32;
+}
+body { margin: 0; background: rgb(15 15 15); color: rgb(245 245 245); font-family: Figtree, system-ui, sans-serif; }
+button:focus-visible { outline: 2px solid rgb(var(--color-primary)); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main class="mx-auto max-w-7xl px-4 py-10">
+  <header class="max-w-2xl">
+    <h1 class="text-3xl font-extrabold">Dominoes doubles picker</h1>
+    <p class="mt-3 text-muted">GAM-24. The scorecard for a dominoes game, played two ways. Both are clickable and start part-way through a game. Names and scores are samples.</p>
+    <ul class="mt-4 list-disc space-y-1 pl-5">
+      <li>Is it clear which doubles are used and which are left?</li>
+      <li>In “Pick each round”, tap <b>Add round</b>, then a double. Is that quick enough at the table?</li>
+      <li>Tap a round’s double in the Rd column to correct a mistake. Would you find that?</li>
+    </ul>
+  </header>
+  <div id="app" class="mt-10 flex flex-wrap items-start gap-6"></div>
+</main>
+<script>
+{
+const COLORS = ["#57d025", "#d946ef", "#eab308", "#3b82f6"];
+const NAMES = ['Amy', 'Ben', 'Dana', 'Elise'];
+const SCORES = [[14, 0, 32, 8], [5, 21, 0, 17], [26, 11, 9, 0], [0, 6, 18, 13]];
+const MODES = { pick: { title: 'Pick each round', text: 'Whoever holds the highest unused double starts.', used: [11, 12, 8] }, order: { title: 'Count down in order', text: 'Each new round moves to the next double by itself.', used: [12, 11, 10] } };
+// From a smaller starting double, begin with a fresh first round.
+const game = (k, max) => ({ rounds: max === 12 ? MODES[k].used.map((d, i) => ({ d, s: i < 2 ? [...SCORES[i]] : ['', '', '', ''] })) : [{ d: k === 'order' ? max : null, s: ['', '', '', ''] }], asking: null, done: false });
+let S = { max: 12, mode: 'pick', pick: game('pick', 12), order: game('order', 12) };
+
+const PRIMARY = 'inline-flex min-h-[44px] items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40';
+const all = () => Array.from({ length: S.max + 1 }, (_, i) => S.max - i);
+const roundOf = (g, d) => g.rounds.findIndex(r => r.d === d);
+const left = g => all().filter(d => roundOf(g, d) < 0);
+const asking = g => g.asking ?? (g.rounds.length === 1 && g.rounds[0].d === null ? 0 : null);
+
+// A double drawn as a domino: the same number on both halves.
+const tile = (k, g, d) => {
+  const r = roundOf(g, d), used = r >= 0, open = asking(g) !== null;
+  const face = `<span class="flex h-14 w-9 flex-col divide-y rounded-md border text-sm font-bold ${used ? 'divide-border border-border bg-surface text-subtle' : open ? 'divide-primary/45 border-primary bg-primary/15 text-body' : 'divide-border-strong border-border-strong bg-surface-overlay text-body'}"><span class="grid flex-1 place-items-center">${d}</span><span class="grid flex-1 place-items-center">${d}</span></span><span class="mt-1 block h-4 text-xs text-muted">${used ? 'Rd ' + (r + 1) : ''}</span>`;
+  return open && !used ? `<button type="button" data-a="double" data-k="${k}" data-v="${d}" aria-label="Double ${d}" class="rounded-md text-center hover:brightness-125">${face}</button>` : `<span class="text-center" aria-label="Double ${d}, ${used ? 'used in round ' + (r + 1) : 'not used yet'}">${face}</span>`;
+};
+const panel = (k, g) => {
+  const a = asking(g); if (k === 'order' && a === null) return '';
+  const change = a !== null && g.rounds[a]?.d != null;
+  const title = a === null ? `Doubles left: ${left(g).length} of ${S.max + 1}` : change ? `Change round ${a + 1} from double ${g.rounds[a].d}` : `Round ${a + 1}: who has the highest double?`;
+  return `<div class="border-t px-4 py-3 ${a === null ? 'border-border' : 'border-primary bg-surface-inset'}"><div class="flex min-h-[32px] items-center justify-between gap-3"><h4 class="text-sm font-semibold ${a === null ? 'text-muted' : 'text-body'}">${title}</h4>${g.asking !== null ? `<button type="button" data-a="cancel" data-k="${k}" class="min-h-[32px] text-sm text-muted hover:text-body">Cancel</button>` : ''}</div><div class="mt-2 flex flex-wrap gap-x-2 gap-y-1">${all().map(d => tile(k, g, d)).join('')}</div></div>`;
+};
+const row = (k, g, r, i) => { const now = i === g.rounds.length - 1 && !g.done && r.d !== null;
+  return `<tr><td class="w-[60px] px-2 py-2 align-top font-medium"><span class="block">${i + 1}</span>${r.d === null ? '' : `<button type="button" data-a="change" data-k="${k}" data-v="${i}" ${g.done ? 'disabled' : ''} aria-label="Round ${i + 1} is double ${r.d}. Change it" class="mt-1 flex h-7 w-11 divide-x divide-border-strong rounded border border-border-strong bg-surface-overlay text-xs font-bold hover:border-primary"><span class="grid flex-1 place-items-center">${r.d}</span><span class="grid flex-1 place-items-center">${r.d}</span></button>`}</td>${NAMES.map((n, p) => `<td class="px-2 py-2 align-top font-semibold" style="color:${COLORS[p]}">${now ? `<input type="number" inputmode="numeric" id="${k}-${i}-${p}" data-k="${k}" data-r="${i}" data-p="${p}" value="${r.s[p]}" aria-label="${n}, round ${i + 1}" style="color:${COLORS[p]}" class="w-14 rounded-md border-border-strong bg-surface-inset px-2 text-sm font-semibold focus:border-primary focus:ring-primary">` : r.s[p] === '' ? '—' : r.s[p]}</td>`).join('')}</tr>`; };
+const card = k => { const g = S[k], m = MODES[k], rest = left(g), a = asking(g), over = !rest.length;
+  return `<section class="w-full max-w-[400px]"><h2 class="text-xl font-bold">${m.title}</h2><p class="mb-3 mt-1 text-sm text-muted">${m.text}</p>
+  <div class="overflow-hidden rounded-2xl border border-border-strong bg-bg"><div class="flex items-center gap-3 border-b border-border bg-surface-header px-4 py-3"><svg class="h-7 w-6" viewBox="0 0 40 48" aria-hidden="true"><polygon points="20,2 38,24 20,46 2,24" fill="rgb(var(--color-danger))"/></svg><span class="font-extrabold tracking-tight">SCORE<span class="text-danger">KEEPER</span></span></div>
+  <div class="p-4"><h3 class="text-xl font-semibold">Dominoes</h3><p class="mb-4 text-sm text-muted">Low score wins · double ${S.max} down to 0</p>
+  <div class="overflow-hidden rounded-lg border border-border bg-surface"><div class="overflow-x-auto"><table class="w-full divide-y divide-border text-sm"><thead><tr><th class="px-2 py-3 text-left font-medium text-muted">Rd</th>${NAMES.map((n, p) => `<th class="px-2 py-3 text-left font-semibold" style="color:${COLORS[p]}">${n}</th>`).join('')}</tr></thead><tbody class="divide-y divide-border">${g.rounds.map((r, i) => row(k, g, r, i)).join('')}</tbody><tfoot><tr><td class="border-t-2 border-border-strong px-2 py-3 font-semibold">Total</td>${NAMES.map((n, p) => `<td class="border-t-2 border-border-strong px-2 py-3 font-bold" style="color:${COLORS[p]}">${g.rounds.reduce((t, r) => t + (+r.s[p] || 0), 0)}</td>`).join('')}</tr></tfoot></table></div>
+  ${panel(k, g)}
+  <div class="flex items-center gap-3 border-t border-border px-4 py-3">${over ? `<p class="flex-1 text-sm text-muted">${g.done ? 'Game over. Lowest total wins.' : 'Every double has been played.'}</p>${g.done ? '' : `<button type="button" data-a="end" data-k="${k}" class="${PRIMARY}">End game</button>`}` : `<button type="button" data-a="add" data-k="${k}" ${a !== null ? 'disabled' : ''} class="${PRIMARY}">${k === 'order' ? `Add round: double ${Math.max(...rest)}` : 'Add round'}</button>`}</div></div></div></div></section>`; };
+const settings = () => `<section class="w-full max-w-[400px]"><h2 class="text-xl font-bold">Template setting</h2><p class="mb-3 mt-1 text-sm text-muted">Added to the existing game template form.</p><div class="rounded-2xl border border-border-strong bg-surface p-4"><label class="flex items-center gap-2"><input id="dom" type="checkbox" checked disabled class="rounded border-border-strong bg-surface-inset text-primary"><span class="text-sm">Dominoes: each round starts with a double</span></label>
+  <div class="mt-4"><label for="max" class="text-sm font-medium text-muted">Starting double</label><select id="max" class="mt-1 block w-full rounded-lg border-border-strong bg-surface-inset text-body focus:border-primary focus:ring-primary">${Array.from({ length: 16 }, (_, i) => `<option value="${i}" ${i === S.max ? 'selected' : ''}>Double ${i} (${i + 1} ${i ? 'rounds' : 'round'})</option>`).join('')}</select><p class="mt-1 text-sm text-muted">Changing this restarts both sample games.</p></div>
+  <fieldset class="mt-4 space-y-2"><legend class="mb-2 text-sm font-medium text-muted">Order of rounds</legend>${Object.entries({ order: ['Count down in order', 'Double 12, then 11, then 10'], pick: ['Pick each round', 'Highest unused double at the table'] }).map(([v, [t, d]]) => `<label class="flex gap-3 rounded-lg border px-3 py-2 ${S.mode === v ? 'border-primary bg-primary/10' : 'border-border'}"><input type="radio" id="mode-${v}" name="mode" value="${v}" ${S.mode === v ? 'checked' : ''} class="mt-1 border-border-strong bg-surface-inset text-primary focus:ring-primary"><span><b class="block text-sm font-semibold">${t}</b><span class="text-sm text-muted">${d}</span></span></label>`).join('')}</fieldset></div></section>`;
+
+const app = document.getElementById('app');
+const draw = () => { const id = document.activeElement?.id; app.innerHTML = card('pick') + card('order') + settings(); if (id) document.getElementById(id)?.focus({ preventScroll: true }); };
+app.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const { a, k, v } = b.dataset, g = S[k];
+  if (a === 'add') { if (k === 'order') g.rounds.push({ d: Math.max(...left(g)), s: ['', '', '', ''] }); else g.asking = g.rounds.length; }
+  if (a === 'change') g.asking = +v;
+  if (a === 'cancel') g.asking = null;
+  if (a === 'end') g.done = true;
+  if (a === 'double') { const i = asking(g); if (g.rounds[i]) g.rounds[i].d = +v; else g.rounds.push({ d: +v, s: ['', '', '', ''] }); g.asking = null; }
+  draw();
+});
+app.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.r) S[t.dataset.k].rounds[t.dataset.r].s[t.dataset.p] = t.value === '' ? '' : +t.value;
+  if (t.id === 'max') { S.max = +t.value; S.pick = game('pick', S.max); S.order = game('order', S.max); }
+  if (t.name === 'mode') S.mode = t.value;
+  setTimeout(draw);
+});
+const start = d => { if (d?.pick) S = d; draw(); };
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => S);
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script>
+</body>
+</html>
