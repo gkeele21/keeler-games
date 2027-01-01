@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import DoublesSettings from '@/Components/Scorekeeper/DoublesSettings.vue';
 import GamePicker from '@/Components/Scorekeeper/GamePicker.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/Scorekeeper/InputLabel.vue';
 import TextInput from '@/Components/Scorekeeper/TextInput.vue';
-import { ref, watch } from 'vue';
+import type { DoublesOrder } from '@/dominoes';
+import { computed, ref, watch } from 'vue';
 
 interface ScoreField {
     label: string;
@@ -17,6 +19,8 @@ interface TemplateForm {
     new_game_name: string | null;
     target_score: number | null;
     max_rounds: number | null;
+    highest_double: number | null;
+    doubles_order: DoublesOrder | null;
     low_score_wins: boolean;
     team_based: boolean;
     allow_self_scoring: boolean;
@@ -54,6 +58,14 @@ watch(
     },
 );
 
+// Dominoes: having a highest double is what makes it a dominoes game.
+const usesDoubles = computed({
+    get: () => props.form.highest_double !== null,
+    set: (on: boolean) => {
+        props.form.highest_double = on ? 12 : null;
+        props.form.doubles_order = on ? 'down' : null;
+    },
+});
 const addField = () => {
     props.form.score_fields.push({
         label: '',
@@ -170,6 +182,28 @@ const removeField = (index: number) => {
                 >Share with all households</span
             >
         </label>
+
+        <!-- Dominoes -->
+        <label class="flex items-center gap-2">
+            <input
+                v-model="usesDoubles"
+                type="checkbox"
+                class="rounded border-border-strong bg-surface-inset text-primary focus:ring-primary"
+            />
+            <span class="text-sm text-body"
+                >Dominoes: each round starts with a double</span
+            >
+        </label>
+        <DoublesSettings
+            v-if="usesDoubles"
+            v-model:highest="form.highest_double"
+            v-model:order="form.doubles_order"
+            class="rounded-lg border border-border p-4"
+            :id-prefix="fid('dominoes')"
+            hint="You can change these each time you start a game."
+            :highest-error="form.errors.highest_double"
+            :order-error="form.errors.doubles_order"
+        />
 
         <!-- Score fields -->
         <div>

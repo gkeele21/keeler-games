@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DoublesSettings from '@/Components/Scorekeeper/DoublesSettings.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/Scorekeeper/InputLabel.vue';
 import Modal from '@/Components/Modal.vue';
@@ -8,6 +9,7 @@ import ScorekeeperLayout from '@/Layouts/ScorekeeperLayout.vue';
 import SecondaryButton from '@/Components/Scorekeeper/SecondaryButton.vue';
 import TextInput from '@/Components/Scorekeeper/TextInput.vue';
 import TemplateFormFields from '@/Components/Scorekeeper/TemplateFormFields.vue';
+import type { DoublesOrder } from '@/dominoes';
 import { Head, useForm } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
 
@@ -17,6 +19,8 @@ interface Template {
     target_score: number | null;
     low_score_wins: boolean;
     max_rounds: number | null;
+    highest_double: number | null;
+    doubles_order: DoublesOrder | null;
     team_based: boolean;
     score_fields: Array<{ label: string; counts_toward_total: boolean }>;
 }
@@ -49,6 +53,9 @@ const localToday = () => {
 const form = useForm({
     game_template_id: null as number | null,
     played_at: localToday(), // backdatable
+    // Dominoes only; the template's settings are the starting point.
+    highest_double: null as number | null,
+    doubles_order: null as DoublesOrder | null,
     player_ids: [] as number[],
     teams: [] as Array<{ name: string; player_ids: number[] }>,
 });
@@ -69,6 +76,8 @@ const rules = (t: Template) => {
     if (t.target_score !== null) parts.push(`to ${t.target_score}`);
     if (t.max_rounds !== null)
         parts.push(`${t.max_rounds} ${t.max_rounds === 1 ? 'round' : 'rounds'}`);
+    // The set and the order are chosen on the next step.
+    if (t.highest_double !== null) parts.push('a new double each round');
     return parts.join(' · ');
 };
 
@@ -78,6 +87,13 @@ const goToStep = (n: 1 | 2) => {
 };
 
 const chooseGame = (id: number) => {
+    // A different game starts from its own settings; coming back to the same one
+    // keeps what was chosen.
+    if (id !== form.game_template_id) {
+        const template = props.templates.find((t) => t.id === id);
+        form.highest_double = template?.highest_double ?? null;
+        form.doubles_order = template?.doubles_order ?? null;
+    }
     form.game_template_id = id;
     form.clearErrors();
     dealUnassigned();
@@ -228,6 +244,8 @@ const tplForm = useForm({
     target_score: null as number | null,
     low_score_wins: false,
     max_rounds: null as number | null,
+    highest_double: null as number | null,
+    doubles_order: null as DoublesOrder | null,
     team_based: false,
     allow_self_scoring: false,
     is_global: false,
@@ -382,6 +400,17 @@ const createTemplate = () => {
                         <InputError
                             class="mt-1"
                             :message="form.errors.played_at"
+                        />
+
+                        <!-- Dominoes: the set on the table and the order -->
+                        <DoublesSettings
+                            v-if="selectedTemplate?.highest_double != null"
+                            v-model:highest="form.highest_double"
+                            v-model:order="form.doubles_order"
+                            class="mt-4"
+                            id-prefix="game"
+                            :highest-error="form.errors.highest_double"
+                            :order-error="form.errors.doubles_order"
                         />
 
                         <!-- Same group as last time -->
