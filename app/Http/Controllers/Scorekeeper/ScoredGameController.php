@@ -106,6 +106,7 @@ class ScoredGameController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'name']),
             'players'   => $household->players()->where('is_guest', false)->orderBy('name')->get(['id', 'name']),
+            'lastGroup' => $this->service->lastGroup($household),
         ]);
     }
 

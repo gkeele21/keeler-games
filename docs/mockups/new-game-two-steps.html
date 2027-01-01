@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<!-- Review link: https://claude.ai/artifact/4jPZsb1aNBYj7HkGcuQx5M -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New game in two steps</title>
+<meta name="claude:search" content="Clickable mockup comparing three designs for a Scorekeeper New Game flow: pick the game first, then choose who is playing as removable bubbles. Dark app screens in phone frames. Also called a new game wizard or player picker mockup.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<script src="https://cdn.tailwindcss.com/3.4.17?plugins=forms"></script>
+<script>
+// Tokens copied from tailwind.config.js and resources/css/app.css
+const c = n => `rgb(var(--color-${n}) / <alpha-value>)`;
+tailwind.config = { theme: { extend: {
+  fontFamily: { sans: ['Figtree', 'system-ui', 'sans-serif'] },
+  colors: {
+    primary: { DEFAULT: c('primary'), hover: c('primary-hover') },
+    danger: c('danger'), info: c('info'), gold: c('gold'), bg: c('bg'),
+    surface: { DEFAULT: c('surface'), elevated: c('surface-elevated'), overlay: c('surface-overlay'), inset: c('surface-inset'), header: c('surface-header') },
+    body: c('text'), muted: c('text-muted'), subtle: c('text-subtle'),
+    border: { DEFAULT: c('border'), strong: c('border-strong') },
+  } } } };
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --color-bg: 64 64 64; --color-surface: 31 31 31; --color-surface-elevated: 38 38 38;
+  --color-surface-overlay: 51 51 51; --color-surface-inset: 15 15 15; --color-surface-header: 23 23 23;
+  --color-text: 245 245 245; --color-text-muted: 163 163 163; --color-text-subtle: 115 115 115;
+  --color-border: 64 64 64; --color-border-strong: 82 82 82;
+  --color-danger: 239 68 68; --color-info: 59 130 246; --color-gold: 234 179 8;
+  --color-primary: 87 208 37; --color-primary-hover: 77 184 32;
+}
+body { margin: 0; background: rgb(15 15 15); color: rgb(245 245 245); font-family: Figtree, system-ui, sans-serif; }
+button:focus-visible { outline: 2px solid rgb(var(--color-primary)); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main class="mx-auto max-w-5xl px-4 py-10">
+  <header class="max-w-2xl">
+    <h1 class="text-3xl font-extrabold">New game in two steps</h1>
+    <p class="mt-3 text-muted">GAM-23. Three ways to pick the game first, then the players. Everything is clickable, and picking a game updates that option’s players screen. Names and games are samples.</p>
+    <ul class="mt-4 list-disc space-y-1 pl-5 text-body">
+      <li>Which players screen would be quickest at the table?</li>
+      <li>Which game picker do you like? It can be paired with any players screen.</li>
+      <li>Pick <b>Rook</b> to see how each option handles teams.</li>
+    </ul>
+  </header>
+  <div id="options"></div>
+</main>
+
+<script>
+{
+const GAMES = [
+  { id: 1, name: 'Five Crowns', rules: 'Low score wins · 11 rounds', last: 'Played Sunday' },
+  { id: 2, name: 'Hearts', rules: 'Low score wins · to 100', last: 'Played Dec 20' },
+  { id: 3, name: 'Rook', rules: 'Teams · to 500', last: 'Played Dec 12', team: true },
+  { id: 4, name: 'Phase 10', rules: 'Low score wins · 10 rounds' },
+  { id: 5, name: 'Skyjo', rules: 'Low score wins · to 100' },
+  { id: 6, name: 'Ticket to Ride', rules: 'High score wins · 1 round' },
+];
+const PEOPLE = ['Amy', 'Ben', 'Carter', 'Dana', 'Elise', 'Frank', 'Grandma Jo', 'Hannah', 'Isaac'].map((name, i) => ({ id: i + 1, name }));
+const FRIENDS = [{ id: 101, name: 'Marcus', from: 'Lake house' }, { id: 102, name: 'Priya', from: 'Friend' }];
+const LAST = [1, 2, 4, 5];
+const OPTS = {
+  A: { title: 'Tap to add', text: 'Everyone in the household is already a bubble. Tap one and it moves up to Playing; tap the × to send it back. No typing. Best for a household of up to about 20 people.' },
+  B: { title: 'Type to add', text: 'One box that fills with bubbles, like the To line of an email. Type a letter or two to find someone, or add a new name on the spot. Best for long player lists, but needs the keyboard.' },
+  C: { title: 'Same group as last time', text: 'The last group is one tap away, chosen players line up as avatars across the top, and everyone else is a list below. Fastest when the same people usually play, but takes the most room.' },
+};
+const fresh = () => ({ game: 1, sel: [{ id: 1, t: 0 }, { id: 2, t: 1 }, { id: 4, t: 0 }], active: 0, q: '', gq: '', creating: false, adding: false, dating: false, date: '', note: '' });
+let S = { A: fresh(), B: fresh(), C: { ...fresh(), sel: [{ id: 1, t: 0 }, { id: 2, t: 1 }] }, games: [], people: [] };
+
+const esc = s => String(s).replace(/[&<>"']/g, m => `&#${m.charCodeAt(0)};`);
+const games = () => [...GAMES, ...S.games];
+const roster = () => [...PEOPLE, ...S.people];
+const person = id => [...roster(), ...FRIENDS].find(p => p.id === id);
+const gameOf = s => games().find(g => g.id === s.game);
+const has = (s, id) => s.sel.some(x => x.id === id);
+const initials = n => n.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+
+const svg = (d, k = 'h-4 w-4') => `<svg class="${k} shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const X = k => svg('M5 5l10 10M15 5L5 15', k), PLUS = k => svg('M10 4v12M4 10h12', k), CHECK = k => svg('M4 10.5l4 4 8-9', k), BACK = svg('M12 4l-6 6 6 6'), NEXT = svg('M8 4l6 6-6 6');
+const INPUT = 'w-full rounded-lg border-border-strong bg-surface-inset text-body placeholder:text-muted focus:border-primary focus:ring-primary';
+const PRIMARY = 'inline-flex min-h-[44px] items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40';
+const SECOND = 'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-strong bg-surface-overlay px-4 py-2 text-sm font-semibold text-body hover:bg-surface-elevated disabled:opacity-40';
+const act = (a, v = '') => `type="button" data-a="${a}" data-v="${v}"`;
+
+const chip = id => { const n = esc(person(id).name); return `<span class="inline-flex items-center rounded-full border border-primary/45 bg-primary/15 pl-4 font-semibold text-body">${n}<button ${act('del', id)} aria-label="Remove ${n}" class="grid h-10 w-10 place-items-center rounded-full text-muted hover:text-danger">${X()}</button></span>`; };
+const addChip = p => `<button ${act('add', p.id)} class="inline-flex h-10 items-center gap-2 rounded-full border border-border-strong px-4 text-body hover:border-muted">${PLUS('h-3.5 w-3.5 text-muted')}${esc(p.name)}</button>`;
+const label = t => `<h4 class="text-sm font-medium text-muted">${t}</h4>`;
+
+// ---- step 1 ----
+const newForm = k => `<div class="space-y-4">
+  <div><label for="${k}-nn" class="text-sm font-medium text-muted">Game name</label><input id="${k}-nn" class="mt-1 ${INPUT}" placeholder="e.g. Wizard"></div>
+  <div><label for="${k}-nt" class="text-sm font-medium text-muted">Play to (optional)</label><input id="${k}-nt" type="number" min="0" class="mt-1 ${INPUT}"></div>
+  ${[['nl', 'Lowest score wins'], ['ng', 'Played in teams']].map(([i, t]) => `<label class="flex items-center gap-2"><input id="${k}-${i}" type="checkbox" class="rounded border-border-strong bg-surface-inset text-primary focus:ring-primary">${t}</label>`).join('')}
+  <p class="text-sm text-muted">Max rounds, score fields, self-scoring and sharing sit under More options in the real form.</p>
+  <div class="flex gap-3"><button ${act('cancel')} class="${SECOND}">Cancel</button><button ${act('create')} class="${PRIMARY} flex-1">Create and choose players</button></div></div>`;
+const newRow = `<button ${act('new')} class="flex min-h-[52px] w-full items-center gap-3 rounded-lg border border-dashed border-border-strong px-4 py-3 font-semibold text-primary hover:border-primary">${PLUS()}New game type</button>`;
+const gameRow = (s, g) => `<button ${act('game', g.id)} aria-pressed="${s.game === g.id}" class="flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left ${s.game === g.id ? 'border-primary bg-primary/10' : 'border-border bg-surface hover:border-muted'}"><span class="flex-1"><b class="block font-semibold">${esc(g.name)}</b><span class="text-sm text-muted">${g.rules}</span></span><span class="text-muted">${NEXT}</span></button>`;
+const tile = (s, g, big) => `<button ${act('game', g.id)} aria-pressed="${s.game === g.id}" class="flex flex-col justify-end rounded-lg border p-4 text-left ${big ? 'min-h-[112px]' : 'min-h-[96px]'} ${s.game === g.id ? 'border-primary bg-primary/10' : 'border-border bg-surface hover:border-muted'}"><b class="font-semibold leading-tight">${esc(g.name)}</b><span class="mt-1 text-sm text-muted">${big && g.last ? g.last : g.rules}</span></button>`;
+const step1 = {
+  A: s => `<div class="space-y-2">${games().map(g => gameRow(s, g)).join('')}${newRow}</div>`,
+  B: s => { const l = games().filter(g => g.name.toLowerCase().includes(s.gq.toLowerCase())); return `<div class="space-y-2"><input id="B-gq" data-q="gq" value="${esc(s.gq)}" class="${INPUT} mb-2" placeholder="Find a game" aria-label="Find a game">${l.map(g => gameRow(s, g)).join('') || '<p class="py-3 text-muted">No game by that name yet.</p>'}${newRow}</div>`; },
+  C: s => `${label('Played recently')}<div class="mt-2 grid grid-cols-3 gap-2">${games().filter(g => g.last).map(g => tile(s, g, 1)).join('')}</div><div class="mt-5">${label('All other games')}</div><div class="mt-2 grid grid-cols-2 gap-2">${games().filter(g => !g.last).map(g => tile(s, g)).join('')}</div><div class="mt-3">${newRow}</div>`,
+};
+
+// ---- step 2 ----
+const addNew = (k, s) => s.adding
+  ? `<div class="mt-3 flex gap-2"><input id="${k}-q" data-q="q" value="${esc(s.q)}" class="${INPUT}" placeholder="Name" aria-label="New player name"><button ${act('person')} class="${SECOND}">Add</button></div>`
+  : `<button ${act('adding')} class="mt-2 inline-flex h-11 items-center gap-2 font-semibold text-primary hover:text-primary-hover">${PLUS()}Someone new</button>`;
+const trays = (s, empty) => gameOf(s).team
+  ? `<div class="space-y-3">${[0, 1].map(t => `<div data-a="team" data-v="${t}" class="cursor-pointer rounded-lg border p-3 ${s.active === t ? 'border-primary bg-surface-inset' : 'border-border bg-surface'}"><button ${act('team', t)} class="mb-2 flex w-full justify-between text-sm font-semibold"><span>Team ${t + 1}</span><span class="${s.active === t ? 'text-primary' : 'text-muted'}">${s.active === t ? 'Adding here' : 'Tap to add here'}</span></button><div class="flex min-h-[40px] flex-wrap gap-2">${s.sel.filter(x => x.t === t).map(x => chip(x.id)).join('')}</div></div>`).join('')}</div>`
+  : `<div class="rounded-lg border border-border bg-surface-inset p-3"><div class="flex min-h-[88px] flex-wrap content-start gap-2">${s.sel.map(x => chip(x.id)).join('') || `<p class="text-muted">${empty}</p>`}</div></div>`;
+const suggest = s => {
+  const q = s.q.trim().toLowerCase(); if (!q) return '';
+  const all = [...roster(), ...FRIENDS], l = all.filter(p => !has(s, p.id) && p.name.toLowerCase().includes(q));
+  const row = 'flex min-h-[44px] w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-surface-overlay';
+  return `<div class="mt-1 overflow-hidden rounded-lg border border-border-strong bg-surface-elevated">${l.map(p => `<button ${act('add', p.id)} class="${row}"><span>${esc(p.name)}</span><span class="text-sm text-muted">${p.from || 'Household'}</span></button>`).join('')}${all.some(p => p.name.toLowerCase() === q) ? '' : `<button ${act('person')} class="${row} font-semibold text-primary"><span>Add “${esc(s.q.trim())}” as a new player</span></button>`}</div>`;
+};
+const box = (s, t) => { const team = gameOf(s).team, on = !team || s.active === t;
+  return `<div>${team ? `<div class="mb-1">${label('Team ' + (t + 1))}</div>` : ''}<div class="flex flex-wrap items-center gap-2 rounded-lg border bg-surface-inset p-2 ${on ? 'border-primary' : 'border-border-strong'}">${s.sel.filter(x => !team || x.t === t).map(x => chip(x.id)).join('')}${on ? `<input id="B-q" data-q="q" value="${esc(s.q)}" autocomplete="off" class="h-10 min-w-[120px] flex-1 border-0 bg-transparent px-2 text-body placeholder:text-muted focus:ring-0" placeholder="Type a name" aria-label="Type a player name">` : `<button ${act('team', t)} class="h-10 px-2 text-muted">Add to this team</button>`}</div>${on ? suggest(s) : ''}</div>`; };
+const step2 = {
+  A: s => `${label(gameOf(s).team ? 'Teams' : `Playing (${s.sel.length})`)}<div class="mt-2">${trays(s, 'Tap names below to add them.')}</div>
+    <div class="mt-5">${label('Tap to add')}</div><div class="mt-2 flex flex-wrap gap-2">${roster().filter(p => !has(s, p.id)).map(addChip).join('')}</div>${addNew('A', s)}`,
+  B: s => `${label(`Who’s playing? (${s.sel.length})`)}<div class="mt-2 space-y-3">${gameOf(s).team ? box(s, 0) + box(s, 1) : box(s, 0)}</div><p class="mt-3 text-sm text-muted">Searches your household, your other households and friends. Try “ma” or a brand new name.</p>`,
+  C: s => { const team = gameOf(s).team;
+    return `<button ${act('last')} class="flex w-full items-center justify-between gap-3 rounded-lg border border-border-strong bg-surface-overlay px-4 py-3 text-left hover:bg-surface-elevated"><span><b class="block font-semibold">Same group as last time</b><span class="text-sm text-muted">${LAST.map(i => person(i).name).join(', ')}</span></span>${PLUS('h-5 w-5 text-primary')}</button>
+    <div class="mt-5">${label(`Playing (${s.sel.length})`)}</div>
+    <div class="mt-2 flex min-h-[92px] flex-wrap gap-x-3 gap-y-2">${s.sel.map(x => { const n = esc(person(x.id).name); return `<button ${act('del', x.id)} aria-label="Remove ${n}" class="group w-16 text-center"><span class="relative mx-auto grid h-14 w-14 place-items-center rounded-full border-2 border-primary bg-primary/15 text-lg font-bold">${esc(initials(person(x.id).name))}<span class="absolute -right-1 -top-1 grid h-6 w-6 place-items-center rounded-full border border-border-strong bg-surface-overlay text-muted group-hover:text-danger">${X('h-3 w-3')}</span></span><span class="mt-1 block truncate text-sm">${n}</span>${team ? `<span class="text-sm text-muted">Team ${x.t + 1}</span>` : ''}</button>`; }).join('') || '<p class="text-muted">Nobody yet.</p>'}</div>
+    <div class="mt-4">${label('Household')}</div><ul class="mt-2 divide-y divide-border rounded-lg border border-border">${roster().map(p => { const x = s.sel.find(y => y.id === p.id), n = esc(p.name);
+      return `<li class="flex min-h-[48px] items-center justify-between pl-4 pr-2"><span>${n}</span>${team ? `<span class="flex gap-1">${[0, 1].map(t => `<button ${act('put', p.id + ':' + t)} aria-pressed="${!!x && x.t === t}" aria-label="${n}, team ${t + 1}" class="h-10 rounded-lg border px-3 text-sm font-semibold ${x && x.t === t ? 'border-primary bg-primary/15 text-primary' : 'border-border-strong text-muted'}">Team ${t + 1}</button>`).join('')}</span>` : `<button ${act(x ? 'del' : 'add', p.id)} aria-label="${x ? 'Remove' : 'Add'} ${n}" class="grid h-11 w-11 place-items-center ${x ? 'text-primary' : 'text-muted hover:text-body'}">${x ? CHECK('h-5 w-5') : PLUS('h-5 w-5')}</button>`}</li>`; }).join('')}</ul>${addNew('C', s)}`; },
+};
+const ready = s => gameOf(s).team ? [0, 1].every(t => s.sel.some(x => x.t === t)) : s.sel.length >= 2;
+
+const frame = (k, n, title, body, foot = '') => `<div id="${k}-s${n}" class="flex w-full max-w-[400px] scroll-mt-4 flex-col overflow-hidden rounded-2xl border border-border-strong bg-bg">
+  <div class="flex items-center gap-3 border-b border-border bg-surface-header px-4 py-3"><svg class="h-7 w-6" viewBox="0 0 40 48" aria-hidden="true"><polygon points="20,2 38,24 20,46 2,24" fill="rgb(var(--color-danger))"/></svg><span class="font-extrabold tracking-tight">SCORE<span class="text-danger">KEEPER</span></span><span class="ml-auto text-sm text-muted">Step ${n} of 2</span></div>
+  <div class="flex flex-1 flex-col p-4"><div class="flex-1 rounded-lg border border-border bg-surface p-4">${title}<div class="mt-4">${body}</div></div>${foot}</div></div>`;
+const two = k => { const s = S[k], g = gameOf(s);
+  return frame(k, 1, `<h3 class="text-xl font-semibold">${s.creating ? 'New game type' : 'What are you playing?'}</h3>`, s.creating ? newForm(k) : step1[k](s)) +
+    frame(k, 2, `<button ${act('back')} class="-ml-1 flex h-9 items-center gap-1 text-sm text-muted hover:text-body">${BACK}Change game</button><h3 class="text-xl font-semibold">${esc(g.name)}</h3><div class="text-sm text-muted">${s.dating ? `<input id="${k}-date" data-q="date" type="date" value="${s.date}" class="mt-2 ${INPUT}" aria-label="Play date">` : `${g.rules} · Playing today <button ${act('dating')} class="min-h-[32px] font-semibold text-primary">Change date</button>`}</div>`, step2[k](s),
+      `<button ${act('start')} ${ready(s) ? '' : 'disabled'} class="${PRIMARY} mt-3 w-full">${ready(s) ? `Start game with ${s.sel.length} players` : g.team ? 'Each team needs a player' : 'Pick at least 2 players'}</button><p role="status" class="mt-2 text-center text-sm text-muted">${s.note}</p>`);
+};
+
+document.getElementById('options').innerHTML = Object.entries(OPTS).map(([k, o]) => `<section class="mt-14 border-t border-border pt-8"><h2 class="text-2xl font-bold">Option ${k}: ${o.title}</h2><p class="mt-2 max-w-2xl text-muted">${o.text}</p><div id="opt-${k}" data-k="${k}" class="mt-6 flex flex-wrap items-stretch gap-6"></div></section>`).join('');
+const draw = k => {
+  const a = document.activeElement, id = a && a.id, pos = a && a.type === 'text' ? a.selectionStart : null;
+  document.getElementById('opt-' + k).innerHTML = two(k);
+  const e = id && document.getElementById(id);
+  if (e) { e.focus({ preventScroll: true }); if (pos !== null) e.setSelectionRange(pos, pos); }
+};
+const show = (k, n) => document.getElementById(`${k}-s${n}`).scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+const add = (s, id, t = s.active) => { s.sel = s.sel.filter(x => x.id !== id); s.sel.push({ id, t }); };
+const newPerson = s => {
+  const name = s.q.trim(); if (!name) return;
+  let p = [...roster(), ...FRIENDS].find(p => p.name.toLowerCase() === name.toLowerCase());
+  if (!p) { p = { id: 200 + S.people.length, name }; S.people.push(p); }
+  if (!has(s, p.id)) add(s, p.id);
+  s.q = ''; s.adding = false;
+};
+
+const root = document.getElementById('options');
+root.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const k = b.closest('[data-k]').dataset.k, s = S[k], v = b.dataset.v, a = b.dataset.a;
+  let go = 0, focus = ''; s.note = '';
+  if (a === 'game') { s.game = +v; go = 2; }
+  if (a === 'new') { s.creating = true; focus = k + '-nn'; }
+  if (a === 'cancel') s.creating = false;
+  if (a === 'create') {
+    const f = i => document.getElementById(k + '-' + i), name = f('nn').value.trim();
+    if (!name) { f('nn').focus(); return; }
+    const g = { id: 50 + S.games.length, name, team: f('ng').checked };
+    g.rules = [g.team ? 'Teams' : '', f('nl').checked ? 'Low score wins' : 'High score wins', +f('nt').value ? 'to ' + +f('nt').value : ''].filter(Boolean).join(' · ');
+    S.games.push(g); s.game = g.id; s.creating = false; go = 2;
+  }
+  if (a === 'back') go = 1;
+  if (a === 'add') { add(s, +v); s.q = ''; if (k === 'B') focus = 'B-q'; }
+  if (a === 'put') { const [id, t] = v.split(':').map(Number), x = s.sel.find(y => y.id === id); if (x && x.t === t) s.sel = s.sel.filter(y => y !== x); else if (x) x.t = t; else add(s, id, t); }
+  if (a === 'del') s.sel = s.sel.filter(x => x.id !== +v);
+  if (a === 'team') { s.active = +v; if (k === 'B') focus = 'B-q'; }
+  if (a === 'last') s.sel = LAST.map((id, i) => ({ id, t: i % 2 }));
+  if (a === 'adding') { s.adding = true; focus = k + '-q'; }
+  if (a === 'person') { newPerson(s); if (k === 'B') focus = 'B-q'; }
+  if (a === 'dating') { s.dating = true; const d = new Date(); s.date = s.date || [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); }
+  if (a === 'start') s.note = 'The scoresheet would open here.';
+  Object.keys(OPTS).forEach(draw);
+  if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
+  if (go) show(k, go);
+});
+root.addEventListener('input', e => { const q = e.target.dataset.q; if (!q) return; const k = e.target.closest('[data-k]').dataset.k; S[k][q] = e.target.value; if (q !== 'date') draw(k); });
+root.addEventListener('keydown', e => {
+  if (e.target.dataset.q !== 'q') return;
+  const k = e.target.closest('[data-k]').dataset.k, s = S[k];
+  if (e.key === 'Enter') { e.preventDefault(); const m = k === 'B' && s.q.trim() && [...roster(), ...FRIENDS].find(p => !has(s, p.id) && p.name.toLowerCase().includes(s.q.trim().toLowerCase())); if (m) { add(s, m.id); s.q = ''; } else newPerson(s); Object.keys(OPTS).forEach(draw); }
+  if (e.key === 'Backspace' && k === 'B' && !s.q) { const t = gameOf(s).team, i = s.sel.findLastIndex(x => !t || x.t === s.active); if (i >= 0) { s.sel.splice(i, 1); draw(k); } }
+});
+const start = d => { if (d && d.A) S = d; Object.keys(OPTS).forEach(draw); };
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => S);
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script>
+</body>
+</html>
