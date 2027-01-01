@@ -46,6 +46,37 @@ class DominoesTest extends TestCase
         $this->assertSame([12], $this->doubles($game));
     }
 
+    public function test_the_set_can_be_chosen_when_starting_a_game(): void
+    {
+        $dominoes = GameTemplate::where('is_system', true)->where('name', 'Dominoes')->firstOrFail();
+        $ids = collect(['A', 'B'])->map(fn ($n) => $this->household->players()->create(['name' => $n])->id)->all();
+        $start = fn (GameTemplate $t, int $highest) => $this->actingAs($this->owner)->post(
+            route('scorekeeper.households.games.store', $this->household),
+            ['game_template_id' => $t->id, 'player_ids' => $ids, 'highest_double' => $highest],
+        );
+
+        $start($dominoes, 16)->assertSessionHasErrors('highest_double');
+        $start($dominoes, 15)->assertSessionHasNoErrors();
+
+        $game = ScoredGame::firstOrFail();
+        $this->assertSame(15, $game->highest_double);
+        $this->assertSame([15], $this->doubles($game));
+        $this->assertSame(12, $dominoes->fresh()->highest_double);
+
+        // Play again keeps the set that was chosen.
+        $game->update(['is_complete' => true]);
+        $this->post(route('scorekeeper.games.play-again', $game))->assertRedirect();
+        $this->assertSame([15], $this->doubles(ScoredGame::latest('id')->firstOrFail()));
+
+        // It can't turn another game into dominoes.
+        $hearts = GameTemplate::create([
+            'name' => 'Hearts', 'household_id' => $this->household->id, 'low_score_wins' => true, 'team_based' => false,
+            'score_fields' => [['key' => 'score', 'label' => 'Score', 'counts_toward_total' => true]],
+        ]);
+        $start($hearts, 15)->assertSessionHasNoErrors();
+        $this->assertNull(ScoredGame::latest('id')->firstOrFail()->highest_double);
+    }
+
     public function test_counts_down_and_stops_after_double_zero(): void
     {
         $game = $this->game('down', 2);

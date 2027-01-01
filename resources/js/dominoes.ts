@@ -16,6 +16,12 @@ export const unusedDoubles = (
     return allDoubles(highest).filter((d) => !used.has(d));
 };
 
+/** The order alone, for before the set has been chosen. */
+export const doublesOrderRule = (order: DoublesOrder | null): string => {
+    if (order === 'pick') return 'doubles in any order';
+    return order === 'up' ? 'doubles count up from 0' : 'doubles count down to 0';
+};
+
 /** Short rule text, e.g. "double 12 down to 0". */
 export const doublesRule = (
     highest: number,

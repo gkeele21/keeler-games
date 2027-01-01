@@ -8,7 +8,12 @@ import ScorekeeperLayout from '@/Layouts/ScorekeeperLayout.vue';
 import SecondaryButton from '@/Components/Scorekeeper/SecondaryButton.vue';
 import TextInput from '@/Components/Scorekeeper/TextInput.vue';
 import TemplateFormFields from '@/Components/Scorekeeper/TemplateFormFields.vue';
-import { doublesRule, type DoublesOrder } from '@/dominoes';
+import {
+    doublesOrderRule,
+    doublesRule,
+    HIGHEST_DOUBLE,
+    type DoublesOrder,
+} from '@/dominoes';
 import { Head, useForm } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
 
@@ -52,6 +57,7 @@ const localToday = () => {
 const form = useForm({
     game_template_id: null as number | null,
     played_at: localToday(), // backdatable
+    highest_double: null as number | null, // dominoes only
     player_ids: [] as number[],
     teams: [] as Array<{ name: string; player_ids: number[] }>,
 });
@@ -73,7 +79,7 @@ const rules = (t: Template) => {
     if (t.max_rounds !== null)
         parts.push(`${t.max_rounds} ${t.max_rounds === 1 ? 'round' : 'rounds'}`);
     if (t.highest_double !== null)
-        parts.push(doublesRule(t.highest_double, t.doubles_order));
+        parts.push(doublesOrderRule(t.doubles_order));
     return parts.join(' · ');
 };
 
@@ -83,6 +89,12 @@ const goToStep = (n: 1 | 2) => {
 };
 
 const chooseGame = (id: number) => {
+    // A different game starts from its own set; coming back to the same one
+    // keeps what was chosen.
+    if (id !== form.game_template_id) {
+        form.highest_double =
+            props.templates.find((t) => t.id === id)?.highest_double ?? null;
+    }
     form.game_template_id = id;
     form.clearErrors();
     dealUnassigned();
@@ -390,6 +402,52 @@ const createTemplate = () => {
                             class="mt-1"
                             :message="form.errors.played_at"
                         />
+
+                        <!-- Dominoes: which set is on the table -->
+                        <div
+                            v-if="
+                                selectedTemplate &&
+                                selectedTemplate.highest_double !== null &&
+                                form.highest_double !== null
+                            "
+                            class="mt-4"
+                        >
+                            <InputLabel
+                                for="highest-double"
+                                value="Highest double in your set"
+                            />
+                            <select
+                                id="highest-double"
+                                v-model.number="form.highest_double"
+                                class="mt-1 block w-full rounded-lg border-border-strong bg-surface-inset text-body focus:border-primary focus:ring-primary"
+                            >
+                                <option
+                                    v-for="n in HIGHEST_DOUBLE + 1"
+                                    :key="n - 1"
+                                    :value="n - 1"
+                                >
+                                    Double {{ n - 1 }}
+                                </option>
+                            </select>
+                            <p class="mt-1 text-xs text-muted">
+                                {{ form.highest_double + 1 }}
+                                {{
+                                    form.highest_double === 0
+                                        ? 'round'
+                                        : 'rounds'
+                                }}:
+                                {{
+                                    doublesRule(
+                                        form.highest_double,
+                                        selectedTemplate.doubles_order,
+                                    )
+                                }}
+                            </p>
+                            <InputError
+                                class="mt-1"
+                                :message="form.errors.highest_double"
+                            />
+                        </div>
 
                         <!-- Same group as last time -->
                         <button

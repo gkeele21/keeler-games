@@ -123,7 +123,9 @@ class ScoredGameController extends Controller
         $rosterIds = $household->players()->pluck('players.id')->all();
 
         $validated = $request->validate([
-            'played_at' => 'nullable|date',
+            'played_at'      => 'nullable|date',
+            // Dominoes: the set being used, if not the template's.
+            'highest_double' => 'nullable|integer|min:0|max:15',
         ]);
 
         $competitors = $template->team_based
@@ -136,6 +138,7 @@ class ScoredGameController extends Controller
             $competitors,
             $request->user(),
             $validated['played_at'] ?? null,
+            $validated['highest_double'] ?? null,
         );
 
         $this->service->notifyAddedPlayers(

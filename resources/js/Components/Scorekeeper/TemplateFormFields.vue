@@ -237,6 +237,9 @@ const removeField = (index: number) => {
                         {{ n === 1 ? 'round' : 'rounds' }})
                     </option>
                 </select>
+                <p class="mt-1 text-xs text-muted">
+                    You can change this each time you start a game.
+                </p>
                 <InputError
                     class="mt-1"
                     :message="form.errors.highest_double"
