@@ -15,6 +15,7 @@ import TextInput from '@/Components/Scorekeeper/TextInput.vue';
 import { usePointerReorder } from '@/composables/usePointerReorder';
 import { doublesRule, unusedDoubles, type DoublesOrder } from '@/dominoes';
 import { playerColorAt } from '@/scorekeeperColors';
+import { ListBulletIcon } from '@heroicons/vue/24/outline';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
@@ -515,7 +516,8 @@ const entryRound = computed(() =>
         : null,
 );
 const currentRound = computed(() => props.rounds[props.rounds.length - 1]);
-const startRoundEntry = () => (entryRoundId.value = currentRoundId.value);
+const startRoundEntry = (roundId = currentRoundId.value) =>
+    (entryRoundId.value = roundId);
 const entryPlayers = computed(() =>
     props.competitors.map((c) => ({
         id: c.id,
@@ -937,7 +939,7 @@ const deleteGame = () => {
                         v-if="currentRound"
                         type="button"
                         class="min-h-[48px] flex-1 justify-center"
-                        @click="startRoundEntry"
+                        @click="startRoundEntry()"
                         >{{
                             currentRoundEntered
                                 ? `Edit round ${currentRound.round_number}`
@@ -1251,6 +1253,18 @@ const deleteGame = () => {
                                                     ✎
                                                 </button>
                                             </span>
+                                            <button
+                                                v-if="usesRoundEntry"
+                                                type="button"
+                                                class="-ml-2 grid h-11 w-11 place-items-center rounded-lg text-muted hover:text-primary sm:hidden"
+                                                :aria-label="`Edit round ${r.round_number} one player at a time`"
+                                                title="Edit one player at a time"
+                                                @click="startRoundEntry(r.id)"
+                                            >
+                                                <ListBulletIcon
+                                                    class="h-5 w-5"
+                                                />
+                                            </button>
                                             <RoundDouble
                                                 v-if="r.starting_double !== null"
                                                 :value="r.starting_double"
