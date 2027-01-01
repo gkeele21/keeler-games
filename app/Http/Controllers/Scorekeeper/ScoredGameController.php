@@ -124,8 +124,9 @@ class ScoredGameController extends Controller
 
         $validated = $request->validate([
             'played_at'      => 'nullable|date',
-            // Dominoes: the set being used, if not the template's.
+            // Dominoes: the set and order for this game, if not the template's.
             'highest_double' => 'nullable|integer|min:0|max:15',
+            'doubles_order'  => ['nullable', Rule::in(ScoredGame::DOUBLES_ORDERS)],
         ]);
 
         $competitors = $template->team_based
@@ -139,6 +140,7 @@ class ScoredGameController extends Controller
             $request->user(),
             $validated['played_at'] ?? null,
             $validated['highest_double'] ?? null,
+            $validated['doubles_order'] ?? null,
         );
 
         $this->service->notifyAddedPlayers(

@@ -46,27 +46,33 @@ class DominoesTest extends TestCase
         $this->assertSame([12], $this->doubles($game));
     }
 
-    public function test_the_set_can_be_chosen_when_starting_a_game(): void
+    public function test_the_set_and_order_can_be_chosen_when_starting_a_game(): void
     {
         $dominoes = GameTemplate::where('is_system', true)->where('name', 'Dominoes')->firstOrFail();
         $ids = collect(['A', 'B'])->map(fn ($n) => $this->household->players()->create(['name' => $n])->id)->all();
-        $start = fn (GameTemplate $t, int $highest) => $this->actingAs($this->owner)->post(
+        $start = fn (GameTemplate $t, int $highest, string $order = 'up') => $this->actingAs($this->owner)->post(
             route('scorekeeper.households.games.store', $this->household),
-            ['game_template_id' => $t->id, 'player_ids' => $ids, 'highest_double' => $highest],
+            ['game_template_id' => $t->id, 'player_ids' => $ids, 'highest_double' => $highest, 'doubles_order' => $order],
         );
 
         $start($dominoes, 16)->assertSessionHasErrors('highest_double');
+        $start($dominoes, 15, 'sideways')->assertSessionHasErrors('doubles_order');
         $start($dominoes, 15)->assertSessionHasNoErrors();
 
         $game = ScoredGame::firstOrFail();
         $this->assertSame(15, $game->highest_double);
-        $this->assertSame([15], $this->doubles($game));
-        $this->assertSame(12, $dominoes->fresh()->highest_double);
+        $this->assertSame([0], $this->doubles($game));
+        $this->assertSame([12, 'down'], [$dominoes->fresh()->highest_double, $dominoes->fresh()->doubles_order]);
 
-        // Play again keeps the set that was chosen.
+        // Play again keeps what was chosen.
         $game->update(['is_complete' => true]);
         $this->post(route('scorekeeper.games.play-again', $game))->assertRedirect();
-        $this->assertSame([15], $this->doubles(ScoredGame::latest('id')->firstOrFail()));
+        $again = ScoredGame::latest('id')->firstOrFail();
+        $this->assertSame([15, 'up'], [$again->highest_double, $again->doubles_order]);
+
+        // Picking each round leaves round 1 for the table to choose.
+        $start($dominoes, 9, 'pick')->assertSessionHasNoErrors();
+        $this->assertSame([null], $this->doubles(ScoredGame::latest('id')->firstOrFail()));
 
         // It can't turn another game into dominoes.
         $hearts = GameTemplate::create([
@@ -74,7 +80,8 @@ class DominoesTest extends TestCase
             'score_fields' => [['key' => 'score', 'label' => 'Score', 'counts_toward_total' => true]],
         ]);
         $start($hearts, 15)->assertSessionHasNoErrors();
-        $this->assertNull(ScoredGame::latest('id')->firstOrFail()->highest_double);
+        $plain = ScoredGame::latest('id')->firstOrFail();
+        $this->assertSame([null, null], [$plain->highest_double, $plain->doubles_order]);
     }
 
     public function test_counts_down_and_stops_after_double_zero(): void

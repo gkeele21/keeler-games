@@ -28,6 +28,7 @@ class ScoreGameService
         User $creator,
         ?string $playedAt = null,
         ?int $highestDouble = null,
+        ?string $doublesOrder = null,
     ): ScoredGame {
         return $this->createGame([
             'household_id'           => $household->id,
@@ -37,11 +38,13 @@ class ScoreGameService
             'target_score'           => $template->target_score,
             'low_score_wins'         => $template->low_score_wins,
             'max_rounds'             => $template->max_rounds,
-            // The template's set is the default; tonight's box may differ.
+            // The template's dominoes settings are defaults; a game can differ.
             'highest_double'         => $template->highest_double === null
                 ? null
                 : $highestDouble ?? $template->highest_double,
-            'doubles_order'          => $template->doubles_order,
+            'doubles_order'          => $template->highest_double === null
+                ? null
+                : $doublesOrder ?? $template->doubles_order,
             'score_fields'           => $template->score_fields,
             'team_based'             => $template->team_based,
             'allow_self_scoring'     => (bool) $template->allow_self_scoring,

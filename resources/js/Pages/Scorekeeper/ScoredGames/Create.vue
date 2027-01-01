@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DoublesSettings from '@/Components/Scorekeeper/DoublesSettings.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/Scorekeeper/InputLabel.vue';
 import Modal from '@/Components/Modal.vue';
@@ -8,12 +9,7 @@ import ScorekeeperLayout from '@/Layouts/ScorekeeperLayout.vue';
 import SecondaryButton from '@/Components/Scorekeeper/SecondaryButton.vue';
 import TextInput from '@/Components/Scorekeeper/TextInput.vue';
 import TemplateFormFields from '@/Components/Scorekeeper/TemplateFormFields.vue';
-import {
-    doublesOrderRule,
-    doublesRule,
-    HIGHEST_DOUBLE,
-    type DoublesOrder,
-} from '@/dominoes';
+import type { DoublesOrder } from '@/dominoes';
 import { Head, useForm } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
 
@@ -57,7 +53,9 @@ const localToday = () => {
 const form = useForm({
     game_template_id: null as number | null,
     played_at: localToday(), // backdatable
-    highest_double: null as number | null, // dominoes only
+    // Dominoes only; the template's settings are the starting point.
+    highest_double: null as number | null,
+    doubles_order: null as DoublesOrder | null,
     player_ids: [] as number[],
     teams: [] as Array<{ name: string; player_ids: number[] }>,
 });
@@ -78,8 +76,8 @@ const rules = (t: Template) => {
     if (t.target_score !== null) parts.push(`to ${t.target_score}`);
     if (t.max_rounds !== null)
         parts.push(`${t.max_rounds} ${t.max_rounds === 1 ? 'round' : 'rounds'}`);
-    if (t.highest_double !== null)
-        parts.push(doublesOrderRule(t.doubles_order));
+    // The set and the order are chosen on the next step.
+    if (t.highest_double !== null) parts.push('a new double each round');
     return parts.join(' · ');
 };
 
@@ -89,11 +87,12 @@ const goToStep = (n: 1 | 2) => {
 };
 
 const chooseGame = (id: number) => {
-    // A different game starts from its own set; coming back to the same one
+    // A different game starts from its own settings; coming back to the same one
     // keeps what was chosen.
     if (id !== form.game_template_id) {
-        form.highest_double =
-            props.templates.find((t) => t.id === id)?.highest_double ?? null;
+        const template = props.templates.find((t) => t.id === id);
+        form.highest_double = template?.highest_double ?? null;
+        form.doubles_order = template?.doubles_order ?? null;
     }
     form.game_template_id = id;
     form.clearErrors();
@@ -403,51 +402,16 @@ const createTemplate = () => {
                             :message="form.errors.played_at"
                         />
 
-                        <!-- Dominoes: which set is on the table -->
-                        <div
-                            v-if="
-                                selectedTemplate &&
-                                selectedTemplate.highest_double !== null &&
-                                form.highest_double !== null
-                            "
+                        <!-- Dominoes: the set on the table and the order -->
+                        <DoublesSettings
+                            v-if="selectedTemplate?.highest_double != null"
+                            v-model:highest="form.highest_double"
+                            v-model:order="form.doubles_order"
                             class="mt-4"
-                        >
-                            <InputLabel
-                                for="highest-double"
-                                value="Highest double in your set"
-                            />
-                            <select
-                                id="highest-double"
-                                v-model.number="form.highest_double"
-                                class="mt-1 block w-full rounded-lg border-border-strong bg-surface-inset text-body focus:border-primary focus:ring-primary"
-                            >
-                                <option
-                                    v-for="n in HIGHEST_DOUBLE + 1"
-                                    :key="n - 1"
-                                    :value="n - 1"
-                                >
-                                    Double {{ n - 1 }}
-                                </option>
-                            </select>
-                            <p class="mt-1 text-xs text-muted">
-                                {{ form.highest_double + 1 }}
-                                {{
-                                    form.highest_double === 0
-                                        ? 'round'
-                                        : 'rounds'
-                                }}:
-                                {{
-                                    doublesRule(
-                                        form.highest_double,
-                                        selectedTemplate.doubles_order,
-                                    )
-                                }}
-                            </p>
-                            <InputError
-                                class="mt-1"
-                                :message="form.errors.highest_double"
-                            />
-                        </div>
+                            id-prefix="game"
+                            :highest-error="form.errors.highest_double"
+                            :order-error="form.errors.doubles_order"
+                        />
 
                         <!-- Same group as last time -->
                         <button
