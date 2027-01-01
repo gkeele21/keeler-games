@@ -8,6 +8,7 @@ import ScorekeeperLayout from '@/Layouts/ScorekeeperLayout.vue';
 import SecondaryButton from '@/Components/Scorekeeper/SecondaryButton.vue';
 import TextInput from '@/Components/Scorekeeper/TextInput.vue';
 import TemplateFormFields from '@/Components/Scorekeeper/TemplateFormFields.vue';
+import { doublesRule, type DoublesOrder } from '@/dominoes';
 import { Head, useForm } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
 
@@ -17,6 +18,8 @@ interface Template {
     target_score: number | null;
     low_score_wins: boolean;
     max_rounds: number | null;
+    highest_double: number | null;
+    doubles_order: DoublesOrder | null;
     team_based: boolean;
     score_fields: Array<{ label: string; counts_toward_total: boolean }>;
 }
@@ -69,6 +72,8 @@ const rules = (t: Template) => {
     if (t.target_score !== null) parts.push(`to ${t.target_score}`);
     if (t.max_rounds !== null)
         parts.push(`${t.max_rounds} ${t.max_rounds === 1 ? 'round' : 'rounds'}`);
+    if (t.highest_double !== null)
+        parts.push(doublesRule(t.highest_double, t.doubles_order));
     return parts.join(' · ');
 };
 
@@ -228,6 +233,8 @@ const tplForm = useForm({
     target_score: null as number | null,
     low_score_wins: false,
     max_rounds: null as number | null,
+    highest_double: null as number | null,
+    doubles_order: null as DoublesOrder | null,
     team_based: false,
     allow_self_scoring: false,
     is_global: false,

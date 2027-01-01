@@ -19,6 +19,8 @@ class GameTemplate extends Model
         'target_score',
         'low_score_wins',
         'max_rounds',
+        'highest_double',
+        'doubles_order',
         'score_fields',
         'team_based',
         'allow_self_scoring',
@@ -36,6 +38,7 @@ class GameTemplate extends Model
             'team_based'     => 'boolean',
             'allow_self_scoring' => 'boolean',
             'score_fields'   => 'array',
+            'highest_double' => 'integer',
         ];
     }
 

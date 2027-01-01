@@ -13,6 +13,7 @@ use App\Notifications\AddedToScoredGame;
 use App\Services\Scorekeeper\ScoreGameService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -96,7 +97,7 @@ class ScoredGameController extends Controller
             ->where(fn ($q) => $q->where('is_system', true)->orWhere('household_id', $household->id))
             ->orderByDesc('is_system')
             ->orderBy('name')
-            ->get(['id', 'name', 'target_score', 'low_score_wins', 'max_rounds', 'team_based', 'score_fields']);
+            ->get(['id', 'name', 'target_score', 'low_score_wins', 'max_rounds', 'highest_double', 'doubles_order', 'team_based', 'score_fields']);
 
         return Inertia::render('Scorekeeper/ScoredGames/Create', [
             'household' => $household->only(['id', 'name']),
@@ -257,6 +258,7 @@ class ScoredGameController extends Controller
         $rounds = $scoredGame->rounds->map(fn (Round $round) => [
             'id'           => $round->id,
             'round_number' => $round->round_number,
+            'starting_double' => $round->starting_double,
             'scores'       => $round->scores->mapWithKeys(
                 fn ($s) => [$s->competitor_id => (object) ($s->values ?? [])],
             ),
@@ -270,6 +272,8 @@ class ScoredGameController extends Controller
                 'target_score'   => $scoredGame->target_score,
                 'low_score_wins' => $scoredGame->low_score_wins,
                 'max_rounds'     => $scoredGame->max_rounds,
+                'highest_double' => $scoredGame->highest_double,
+                'doubles_order'  => $scoredGame->doubles_order,
                 'is_complete'    => $scoredGame->is_complete,
                 'team_based'     => $scoredGame->team_based,
                 'allow_self_scoring' => $scoredGame->allow_self_scoring,
@@ -302,9 +306,49 @@ class ScoredGameController extends Controller
         $this->ensureScorer($request, $scoredGame->household);
         abort_if($scoredGame->is_complete, 403, 'Game is already complete.');
 
-        $this->service->addRound($scoredGame);
+        $double = null;
+        if ($scoredGame->usesDoubles()) {
+            if ($scoredGame->unusedDoubles() === []) {
+                throw ValidationException::withMessages(['double' => 'Every double has been played.']);
+            }
+            if ($scoredGame->picksDoubles()) {
+                if ($scoredGame->rounds()->whereNull('starting_double')->exists()) {
+                    throw ValidationException::withMessages(['double' => 'Pick the double for the current round first.']);
+                }
+                $double = $this->validatedDouble($request, $scoredGame);
+            }
+        }
+
+        $this->service->addRound($scoredGame, $double);
 
         return back();
+    }
+
+    /**
+     * Set or correct the double a dominoes round started with.
+     */
+    public function updateDouble(Request $request, ScoredGame $scoredGame, Round $round)
+    {
+        $this->ensureScorer($request, $scoredGame->household);
+        abort_if($scoredGame->is_complete, 403, 'Game is already complete.');
+        abort_unless($round->scored_game_id === $scoredGame->id, 404);
+        abort_unless($scoredGame->usesDoubles(), 422, 'This game does not use doubles.');
+
+        $round->update(['starting_double' => $this->validatedDouble($request, $scoredGame)]);
+
+        return back();
+    }
+
+    /** A double from this game's set that no round has used yet. */
+    private function validatedDouble(Request $request, ScoredGame $game): int
+    {
+        return (int) $request->validate(
+            ['double' => ['required', 'integer', Rule::in($game->unusedDoubles())]],
+            [
+                'double.required' => 'Pick the double for this round.',
+                'double.in'       => 'That double has already been played.',
+            ],
+        )['double'];
     }
 
     public function updateScores(Request $request, ScoredGame $scoredGame, Round $round)

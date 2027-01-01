@@ -45,7 +45,8 @@ class GameTemplateTest extends TestCase
             ->get(route('scorekeeper.households.templates.index', $household))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Scorekeeper/Templates/Index')
-                ->has('templates', 2));
+                // Sys, Mine and the built-in Dominoes — not Theirs.
+                ->has('templates', 3));
     }
 
     public function test_member_can_create_custom_template_and_new_game(): void

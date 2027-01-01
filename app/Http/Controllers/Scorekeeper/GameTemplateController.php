@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\GameType;
 use App\Models\Scorekeeper\GameTemplate;
 use App\Models\Scorekeeper\Household;
+use App\Models\Scorekeeper\ScoredGame;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -107,6 +108,9 @@ class GameTemplateController extends Controller
             'target_score'                      => 'nullable|integer|min:0',
             'low_score_wins'                    => 'boolean',
             'max_rounds'                        => 'nullable|integer|min:1',
+            // Dominoes: the top double in the set, and how rounds use them.
+            'highest_double'                    => 'nullable|integer|min:0|max:15',
+            'doubles_order'                     => ['nullable', 'required_with:highest_double', Rule::in(ScoredGame::DOUBLES_ORDERS)],
             'team_based'                        => 'boolean',
             'allow_self_scoring'                => 'boolean',
             'is_global'                         => 'boolean',
@@ -124,6 +128,9 @@ class GameTemplateController extends Controller
                 'score_fields' => 'At least one score field must count toward the total.',
             ]);
         }
+
+        $data['highest_double'] ??= null;
+        $data['doubles_order'] = $data['highest_double'] === null ? null : $data['doubles_order'];
 
         $data['score_fields'] = $this->withGeneratedKeys($data['score_fields']);
 
@@ -213,6 +220,8 @@ class GameTemplateController extends Controller
             'target_score'       => $template->target_score,
             'low_score_wins'     => $template->low_score_wins,
             'max_rounds'         => $template->max_rounds,
+            'highest_double'     => $template->highest_double,
+            'doubles_order'      => $template->doubles_order,
             'score_fields'       => $template->score_fields,
             'team_based'         => $template->team_based,
             'allow_self_scoring' => $template->allow_self_scoring,

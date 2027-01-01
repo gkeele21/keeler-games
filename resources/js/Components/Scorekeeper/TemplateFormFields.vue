@@ -3,7 +3,8 @@ import GamePicker from '@/Components/Scorekeeper/GamePicker.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/Scorekeeper/InputLabel.vue';
 import TextInput from '@/Components/Scorekeeper/TextInput.vue';
-import { ref, watch } from 'vue';
+import { HIGHEST_DOUBLE, type DoublesOrder } from '@/dominoes';
+import { computed, ref, watch } from 'vue';
 
 interface ScoreField {
     label: string;
@@ -17,6 +18,8 @@ interface TemplateForm {
     new_game_name: string | null;
     target_score: number | null;
     max_rounds: number | null;
+    highest_double: number | null;
+    doubles_order: DoublesOrder | null;
     low_score_wins: boolean;
     team_based: boolean;
     allow_self_scoring: boolean;
@@ -53,6 +56,35 @@ watch(
         }
     },
 );
+
+// Dominoes: having a highest double is what makes it a dominoes game.
+const usesDoubles = computed({
+    get: () => props.form.highest_double !== null,
+    set: (on: boolean) => {
+        props.form.highest_double = on ? 12 : null;
+        props.form.doubles_order = on ? 'down' : null;
+    },
+});
+const doublesOrders = computed(() => {
+    const top = props.form.highest_double ?? 0;
+    return [
+        {
+            value: 'down' as const,
+            label: 'Count down in order',
+            hint: `Starts at double ${top}, ends at 0`,
+        },
+        {
+            value: 'up' as const,
+            label: 'Count up in order',
+            hint: `Starts at double 0, ends at ${top}`,
+        },
+        {
+            value: 'pick' as const,
+            label: 'Pick each round',
+            hint: 'The highest or lowest unused double at the table',
+        },
+    ];
+});
 
 const addField = () => {
     props.form.score_fields.push({
@@ -170,6 +202,80 @@ const removeField = (index: number) => {
                 >Share with all households</span
             >
         </label>
+
+        <!-- Dominoes -->
+        <label class="flex items-center gap-2">
+            <input
+                v-model="usesDoubles"
+                type="checkbox"
+                class="rounded border-border-strong bg-surface-inset text-primary focus:ring-primary"
+            />
+            <span class="text-sm text-body"
+                >Dominoes: each round starts with a double</span
+            >
+        </label>
+        <div
+            v-if="usesDoubles"
+            class="space-y-4 rounded-lg border border-border p-4"
+        >
+            <div>
+                <InputLabel
+                    :for="fid('highest-double')"
+                    value="Highest double"
+                />
+                <select
+                    :id="fid('highest-double')"
+                    v-model.number="form.highest_double"
+                    class="mt-1 block w-full rounded-lg border-border-strong bg-surface-inset text-body focus:border-primary focus:ring-primary"
+                >
+                    <option
+                        v-for="n in HIGHEST_DOUBLE + 1"
+                        :key="n - 1"
+                        :value="n - 1"
+                    >
+                        Double {{ n - 1 }} ({{ n }}
+                        {{ n === 1 ? 'round' : 'rounds' }})
+                    </option>
+                </select>
+                <InputError
+                    class="mt-1"
+                    :message="form.errors.highest_double"
+                />
+            </div>
+            <fieldset>
+                <legend class="text-sm font-medium text-muted">
+                    Order of rounds
+                </legend>
+                <div class="mt-2 space-y-2">
+                    <label
+                        v-for="o in doublesOrders"
+                        :key="o.value"
+                        class="flex cursor-pointer gap-3 rounded-lg border px-3 py-2"
+                        :class="
+                            form.doubles_order === o.value
+                                ? 'border-primary bg-primary/10'
+                                : 'border-border hover:border-muted'
+                        "
+                    >
+                        <input
+                            v-model="form.doubles_order"
+                            type="radio"
+                            :name="fid('doubles-order')"
+                            :value="o.value"
+                            class="mt-1 border-border-strong bg-surface-inset text-primary focus:ring-primary"
+                        />
+                        <span>
+                            <span
+                                class="block text-sm font-semibold text-body"
+                                >{{ o.label }}</span
+                            >
+                            <span class="text-sm text-muted">{{ o.hint }}</span>
+                        </span>
+                    </label>
+                </div>
+                <InputError class="mt-1" :message="form.errors.doubles_order" />
+            </fieldset>
+        </div>
 
         <!-- Score fields -->
         <div>

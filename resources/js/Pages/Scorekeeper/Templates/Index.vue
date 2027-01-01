@@ -4,6 +4,7 @@ import PrimaryButton from '@/Components/Scorekeeper/PrimaryButton.vue';
 import ScorekeeperLayout from '@/Layouts/ScorekeeperLayout.vue';
 import SecondaryButton from '@/Components/Scorekeeper/SecondaryButton.vue';
 import TemplateFormFields from '@/Components/Scorekeeper/TemplateFormFields.vue';
+import { doublesRule, type DoublesOrder } from '@/dominoes';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
@@ -22,6 +23,8 @@ interface Template {
     target_score: number | null;
     low_score_wins: boolean;
     max_rounds: number | null;
+    highest_double: number | null;
+    doubles_order: DoublesOrder | null;
     team_based: boolean;
     allow_self_scoring: boolean;
     is_global: boolean;
@@ -50,6 +53,8 @@ const form = useForm({
     target_score: null as number | null,
     low_score_wins: false,
     max_rounds: null as number | null,
+    highest_double: null as number | null,
+    doubles_order: null as DoublesOrder | null,
     team_based: false,
     allow_self_scoring: false,
     is_global: false,
@@ -70,6 +75,8 @@ const startEdit = (t: Template) => {
     form.target_score = t.target_score;
     form.low_score_wins = t.low_score_wins;
     form.max_rounds = t.max_rounds;
+    form.highest_double = t.highest_double;
+    form.doubles_order = t.doubles_order;
     form.team_based = t.team_based;
     form.allow_self_scoring = t.allow_self_scoring;
     form.is_global = t.is_global;
@@ -121,6 +128,8 @@ const rules = (t: Template) => {
     if (t.target_score !== null) parts.push(`to ${t.target_score}`);
     if (t.max_rounds !== null) parts.push(`${t.max_rounds} rounds`);
     parts.push(t.low_score_wins ? 'low score wins' : 'high score wins');
+    if (t.highest_double !== null)
+        parts.push(doublesRule(t.highest_double, t.doubles_order));
     if (t.team_based) parts.push('teams');
     const fieldCount = t.score_fields?.length ?? 1;
     if (fieldCount > 1) parts.push(`${fieldCount} scores/round`);

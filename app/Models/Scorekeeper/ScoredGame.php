@@ -42,6 +42,8 @@ class ScoredGame extends Model
         'target_score',
         'low_score_wins',
         'max_rounds',
+        'highest_double',
+        'doubles_order',
         'score_fields',
         'team_based',
         'allow_self_scoring',
@@ -59,9 +61,43 @@ class ScoredGame extends Model
             'team_based'     => 'boolean',
             'allow_self_scoring' => 'boolean',
             'score_fields'   => 'array',
+            'highest_double' => 'integer',
             'started_at'     => 'datetime',
             'ended_at'       => 'datetime',
         ];
+    }
+
+    /**
+     * Dominoes games work through a set of doubles, one per round: counting
+     * down, counting up, or picked at the table each round.
+     */
+    public const DOUBLES_ORDERS = ['down', 'up', 'pick'];
+
+    public function usesDoubles(): bool
+    {
+        return $this->highest_double !== null;
+    }
+
+    public function picksDoubles(): bool
+    {
+        return $this->usesDoubles() && $this->doubles_order === 'pick';
+    }
+
+    /**
+     * Doubles no round has started with yet, lowest first.
+     *
+     * @return array<int, int>
+     */
+    public function unusedDoubles(): array
+    {
+        if (! $this->usesDoubles()) {
+            return [];
+        }
+
+        return array_values(array_diff(
+            range(0, $this->highest_double),
+            $this->rounds()->whereNotNull('starting_double')->pluck('starting_double')->all(),
+        ));
     }
 
     public function household(): BelongsTo

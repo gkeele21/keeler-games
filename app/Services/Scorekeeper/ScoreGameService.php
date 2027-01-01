@@ -36,6 +36,8 @@ class ScoreGameService
             'target_score'           => $template->target_score,
             'low_score_wins'         => $template->low_score_wins,
             'max_rounds'             => $template->max_rounds,
+            'highest_double'         => $template->highest_double,
+            'doubles_order'          => $template->doubles_order,
             'score_fields'           => $template->score_fields,
             'team_based'             => $template->team_based,
             'allow_self_scoring'     => (bool) $template->allow_self_scoring,
@@ -63,6 +65,8 @@ class ScoreGameService
             'target_score',
             'low_score_wins',
             'max_rounds',
+            'highest_double',
+            'doubles_order',
             'score_fields',
             'team_based',
             'allow_self_scoring',
@@ -172,11 +176,31 @@ class ScoreGameService
             ->each->notify(new AddedToScoredGame($game, $addedBy));
     }
 
-    public function addRound(ScoredGame $game): Round
+    /**
+     * @param  int|null  $double  the double picked for the round, in a dominoes
+     *                            game where they're picked. In-order games work
+     *                            out their own, and round 1 of a picked game is
+     *                            created without one until the players choose.
+     */
+    public function addRound(ScoredGame $game, ?int $double = null): Round
     {
         $next = ($game->rounds()->max('round_number') ?? 0) + 1;
 
-        return $game->rounds()->create(['round_number' => $next]);
+        return $game->rounds()->create([
+            'round_number'    => $next,
+            'starting_double' => $game->picksDoubles() ? $double : $this->nextDouble($game),
+        ]);
+    }
+
+    /** The double an in-order dominoes game plays next; null when none is left. */
+    private function nextDouble(ScoredGame $game): ?int
+    {
+        $unused = $game->unusedDoubles();
+        if ($unused === []) {
+            return null;
+        }
+
+        return $game->doubles_order === 'up' ? min($unused) : max($unused);
     }
 
     /**
@@ -326,6 +350,11 @@ class ScoreGameService
         }
 
         if ($game->max_rounds !== null && $game->rounds()->count() >= $game->max_rounds) {
+            return true;
+        }
+
+        // Dominoes: every double has had its round.
+        if ($game->usesDoubles() && $game->unusedDoubles() === []) {
             return true;
         }
 

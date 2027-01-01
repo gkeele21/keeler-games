@@ -2,12 +2,15 @@
 import AddPlayerControl from '@/Components/Scorekeeper/AddPlayerControl.vue';
 import InvitePlayerControl from '@/Components/Scorekeeper/InvitePlayerControl.vue';
 import ScorekeeperLayout from '@/Layouts/ScorekeeperLayout.vue';
+import DoublesPicker from '@/Components/Scorekeeper/DoublesPicker.vue';
+import RoundDouble from '@/Components/Scorekeeper/RoundDouble.vue';
 import DangerButton from '@/Components/Scorekeeper/DangerButton.vue';
 import InputLabel from '@/Components/Scorekeeper/InputLabel.vue';
 import PrimaryButton from '@/Components/Scorekeeper/PrimaryButton.vue';
 import SecondaryButton from '@/Components/Scorekeeper/SecondaryButton.vue';
 import TextInput from '@/Components/Scorekeeper/TextInput.vue';
 import { usePointerReorder } from '@/composables/usePointerReorder';
+import { doublesRule, unusedDoubles, type DoublesOrder } from '@/dominoes';
 import { playerColorAt } from '@/scorekeeperColors';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
@@ -27,6 +30,7 @@ interface Competitor {
 interface Round {
     id: number;
     round_number: number;
+    starting_double: number | null;
     scores: Record<string, Record<string, number>>;
 }
 
@@ -38,6 +42,8 @@ const props = defineProps<{
         target_score: number | null;
         low_score_wins: boolean;
         max_rounds: number | null;
+        highest_double: number | null;
+        doubles_order: DoublesOrder | null;
         is_complete: boolean;
         team_based: boolean;
         allow_self_scoring: boolean;
@@ -257,6 +263,10 @@ const rules = computed(() => {
     parts.push(
         props.game.low_score_wins ? 'lowest score wins' : 'highest score wins',
     );
+    if (props.game.highest_double !== null)
+        parts.push(
+            doublesRule(props.game.highest_double, props.game.doubles_order),
+        );
     if (props.game.team_based) parts.push('teams');
     return parts.join(' · ');
 });
@@ -462,11 +472,84 @@ const { startDrag, isDragging, isDropTarget } = usePointerReorder(
 );
 
 const addRound = () => {
+    if (picksDoubles.value) {
+        pickingFor.value = 'new';
+        return;
+    }
     router.post(
         route('scorekeeper.games.rounds.add', props.game.id),
         {},
         { preserveScroll: true },
     );
+};
+
+// --- dominoes ----------------------------------------------------------
+// Each round starts with a double nobody has used yet. In-order games work
+// out the next one; otherwise the scorekeeper picks it here.
+const usesDoubles = computed(() => props.game.highest_double !== null);
+const picksDoubles = computed(
+    () => usesDoubles.value && props.game.doubles_order === 'pick',
+);
+const doublesLeft = computed(() =>
+    props.game.highest_double === null
+        ? []
+        : unusedDoubles(props.game.highest_double, props.rounds),
+);
+const allDoublesPlayed = computed(
+    () => usesDoubles.value && doublesLeft.value.length === 0,
+);
+const addRoundLabel = computed(() => {
+    if (!usesDoubles.value || picksDoubles.value) return 'Add round';
+    const next =
+        props.game.doubles_order === 'up'
+            ? Math.min(...doublesLeft.value)
+            : Math.max(...doublesLeft.value);
+    return `Add round: double ${next}`;
+});
+
+// What the next tapped double is for: a new round, or an existing round's id.
+const pickingFor = ref<number | 'new' | null>(null);
+const canPickDouble = computed(
+    () => props.can.score_all && !props.game.is_complete,
+);
+// A round without a double yet (round 1 of a picked game) asks right away.
+const pickTarget = computed<Round | 'new' | null>(() => {
+    if (!canPickDouble.value || !usesDoubles.value) return null;
+    if (pickingFor.value !== null && pickingFor.value !== 'new')
+        return props.rounds.find((r) => r.id === pickingFor.value) ?? null;
+    return (
+        props.rounds.find((r) => r.starting_double === null) ?? pickingFor.value
+    );
+});
+const pickPrompt = computed(() => {
+    const target = pickTarget.value;
+    if (target === null) return null;
+    if (target !== 'new' && target.starting_double !== null)
+        return `Change round ${target.round_number} from double ${target.starting_double}`;
+    const n = target === 'new' ? props.rounds.length + 1 : target.round_number;
+    return `Round ${n}: pick the starting double`;
+});
+const doubleForm = useForm({ double: null as number | null });
+const cancelPick = () => {
+    pickingFor.value = null;
+    doubleForm.clearErrors();
+};
+const pickDouble = (double: number) => {
+    const target = pickTarget.value;
+    if (target === null || doubleForm.processing) return;
+    doubleForm.double = double;
+    const options = { preserveScroll: true, onSuccess: cancelPick };
+    if (target === 'new') {
+        doubleForm.post(
+            route('scorekeeper.games.rounds.add', props.game.id),
+            options,
+        );
+    } else {
+        doubleForm.patch(
+            route('scorekeeper.games.rounds.double', [props.game.id, target.id]),
+            options,
+        );
+    }
 };
 
 // Tab (and Enter, where the keyboard has a return key) moves through all of a
@@ -926,6 +1009,13 @@ const deleteGame = () => {
                                                 ✎
                                             </button>
                                         </span>
+                                        <RoundDouble
+                                            v-if="r.starting_double !== null"
+                                            :value="r.starting_double"
+                                            :round-number="r.round_number"
+                                            :editable="canPickDouble"
+                                            @edit="pickingFor = r.id"
+                                        />
                                     </td>
                                     <td
                                         v-for="c in orderedCompetitors"
@@ -1052,6 +1142,13 @@ const deleteGame = () => {
                                                     ✎
                                                 </button>
                                             </span>
+                                            <RoundDouble
+                                                v-if="r.starting_double !== null"
+                                                :value="r.starting_double"
+                                                :round-number="r.round_number"
+                                                :editable="canPickDouble"
+                                                @edit="pickingFor = r.id"
+                                            />
                                         </td>
                                         <td
                                             class="sticky left-[52px] z-10 whitespace-nowrap bg-surface px-2 py-1"
@@ -1211,15 +1308,36 @@ const deleteGame = () => {
                             </tfoot>
                         </table>
                     </div>
+                    <DoublesPicker
+                        v-if="
+                            game.highest_double !== null &&
+                            !game.is_complete &&
+                            (picksDoubles || pickTarget !== null)
+                        "
+                        :highest="game.highest_double"
+                        :rounds="rounds"
+                        :prompt="pickPrompt"
+                        :cancelable="pickingFor !== null"
+                        :busy="doubleForm.processing"
+                        :error="doubleForm.errors.double"
+                        @pick="pickDouble"
+                        @cancel="cancelPick"
+                    />
                     <div
                         v-if="isEditor"
-                        class="flex items-center border-t px-4 py-3"
+                        class="flex items-center gap-3 border-t px-4 py-3"
                     >
-                        <PrimaryButton
-                            v-if="can.score_all"
-                            @click="addRound"
-                            >Add round</PrimaryButton
-                        >
+                        <template v-if="can.score_all">
+                            <PrimaryButton
+                                v-if="!allDoublesPlayed"
+                                :disabled="pickTarget !== null"
+                                @click="addRound"
+                                >{{ addRoundLabel }}</PrimaryButton
+                            >
+                            <p v-else class="text-sm text-muted">
+                                Every double has been played.
+                            </p>
+                        </template>
                         <PrimaryButton
                             class="ml-auto"
                             :disabled="saving || !hasUnsaved"
