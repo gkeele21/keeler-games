@@ -71,6 +71,27 @@ const onNameInput = () => {
     suggestionsOpen.value = true;
 };
 
+// Fix a player's name in place, one row at a time.
+const editingPlayerId = ref<number | null>(null);
+const playerNameForm = useForm({ name: '' });
+
+const startPlayerEdit = (person: { player_id: number | null; name: string }) => {
+    playerNameForm.clearErrors();
+    playerNameForm.name = person.name;
+    editingPlayerId.value = person.player_id;
+};
+
+const savePlayerName = () => {
+    if (editingPlayerId.value === null || playerNameForm.processing) return;
+    playerNameForm.patch(
+        route('scorekeeper.players.update', editingPlayerId.value),
+        {
+            preserveScroll: true,
+            onSuccess: () => (editingPlayerId.value = null),
+        },
+    );
+};
+
 const removePlayer = (person: { player_id: number | null; name: string }) => {
     if (person.player_id === null) return;
     if (!confirm(`Remove "${person.name}" from the roster?`)) return;
@@ -203,54 +224,101 @@ const rename = () => {
                             :key="`${person.player_id ?? 'u'}-${person.name}-${person.email}`"
                             class="flex items-center justify-between gap-3 px-6 py-3"
                         >
-                            <div>
-                                <span
-                                    class="flex items-center gap-2 text-body"
+                            <form
+                                v-if="
+                                    person.player_id !== null &&
+                                    editingPlayerId === person.player_id
+                                "
+                                class="flex flex-1 flex-wrap items-end gap-3"
+                                @submit.prevent="savePlayerName"
+                                @keydown.esc="editingPlayerId = null"
+                            >
+                                <div class="min-w-48 flex-1">
+                                    <InputLabel
+                                        :for="`player-name-${person.player_id}`"
+                                        value="Name"
+                                    />
+                                    <TextInput
+                                        :id="`player-name-${person.player_id}`"
+                                        v-model="playerNameForm.name"
+                                        type="text"
+                                        class="mt-1 block w-full"
+                                        maxlength="255"
+                                        autocomplete="off"
+                                        required
+                                        autofocus
+                                    />
+                                    <InputError
+                                        class="mt-1"
+                                        :message="playerNameForm.errors.name"
+                                    />
+                                </div>
+                                <PrimaryButton
+                                    :disabled="playerNameForm.processing"
+                                    >Save</PrimaryButton
                                 >
-                                    {{ person.name }}
+                                <SecondaryButton
+                                    :disabled="playerNameForm.processing"
+                                    @click="editingPlayerId = null"
+                                    >Cancel</SecondaryButton
+                                >
+                            </form>
+                            <template v-else>
+                                <div>
                                     <span
-                                        v-if="person.role"
-                                        class="rounded-full px-2 py-0.5 text-xs font-medium"
-                                        :class="roleChipClass(person.role)"
-                                        >{{ person.role }}</span
+                                        class="flex items-center gap-2 text-body"
                                     >
-                                    <span
-                                        v-else-if="person.has_account"
-                                        class="rounded-full bg-info/15 px-2 py-0.5 text-xs font-medium text-info"
-                                        title="This player has an account"
-                                        >linked</span
+                                        {{ person.name }}
+                                        <span
+                                            v-if="person.role"
+                                            class="rounded-full px-2 py-0.5 text-xs font-medium"
+                                            :class="roleChipClass(person.role)"
+                                            >{{ person.role }}</span
+                                        >
+                                        <span
+                                            v-else-if="person.has_account"
+                                            class="rounded-full bg-info/15 px-2 py-0.5 text-xs font-medium text-info"
+                                            title="This player has an account"
+                                            >linked</span
+                                        >
+                                        <span
+                                            v-else
+                                            class="rounded-full bg-surface-overlay px-2 py-0.5 text-xs font-medium text-subtle"
+                                            >no account</span
+                                        >
+                                    </span>
+                                    <p
+                                        v-if="person.email"
+                                        class="text-sm text-muted"
                                     >
-                                    <span
-                                        v-else
-                                        class="rounded-full bg-surface-overlay px-2 py-0.5 text-xs font-medium text-subtle"
-                                        >no account</span
+                                        {{ person.email }}
+                                    </p>
+                                </div>
+                                <span
+                                    class="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1"
+                                >
+                                    <InvitePlayerControl
+                                        v-if="
+                                            !person.has_account &&
+                                            person.player_id !== null
+                                        "
+                                        :household-id="household.id"
+                                        :player-id="person.player_id"
+                                        :invite="person.invite"
+                                    />
+                                    <SecondaryButton
+                                        v-if="person.player_id !== null"
+                                        :aria-label="`Edit ${person.name}'s name`"
+                                        @click="startPlayerEdit(person)"
+                                        >Edit</SecondaryButton
+                                    >
+                                    <DangerButton
+                                        v-if="person.player_id !== null"
+                                        @click="removePlayer(person)"
+                                        >Remove</DangerButton
                                     >
                                 </span>
-                                <p
-                                    v-if="person.email"
-                                    class="text-sm text-muted"
-                                >
-                                    {{ person.email }}
-                                </p>
-                            </div>
-                            <span
-                                class="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1"
-                            >
-                                <InvitePlayerControl
-                                    v-if="
-                                        !person.has_account &&
-                                        person.player_id !== null
-                                    "
-                                    :household-id="household.id"
-                                    :player-id="person.player_id"
-                                    :invite="person.invite"
-                                />
-                                <DangerButton
-                                    v-if="person.player_id !== null"
-                                    @click="removePlayer(person)"
-                                    >Remove</DangerButton
-                                >
-                            </span>
+                            </template>
                         </li>
                         <li
                             v-if="people.length === 0"
