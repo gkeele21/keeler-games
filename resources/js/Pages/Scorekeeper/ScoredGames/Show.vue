@@ -988,11 +988,14 @@ const deleteGame = () => {
                             ></span>
                             Live
                         </span>
-                        <label for="sort-by" class="text-muted">Sort by</label>
+                        <label
+                            for="sort-by"
+                            class="sr-only text-muted sm:not-sr-only"
+                            >Sort by</label>
                         <select
                             id="sort-by"
                             v-model="sortBy"
-                            class="rounded-md border-border-strong bg-surface text-body text-sm shadow-sm focus:border-primary focus:ring-primary"
+                            class="min-w-0 flex-1 rounded-md sm:flex-none border-border-strong bg-surface text-body text-sm shadow-sm focus:border-primary focus:ring-primary"
                         >
                             <option value="manage">Order set in Manage</option>
                             <option value="total">Total</option>
@@ -1008,7 +1011,7 @@ const deleteGame = () => {
                         </select>
                         <PrimaryButton
                             v-if="isEditor"
-                            class="ml-auto"
+                            class="ml-auto shrink-0"
                             data-save-all
                             :disabled="saving || !hasUnsaved"
                             @click="saveAll"
@@ -1412,9 +1415,51 @@ const deleteGame = () => {
                         @pick="pickDouble"
                         @cancel="cancelPick"
                     />
+                    <!-- Phones, several scores per player: enter the round one
+                         player at a time. Only the next step is green. -->
+                    <div
+                        v-if="usesRoundEntry"
+                        class="flex flex-wrap items-center gap-2 border-t px-4 py-3 sm:hidden"
+                    >
+                        <template v-if="can.score_all">
+                            <component
+                                :is="
+                                    currentRound && !currentRoundEntered
+                                        ? SecondaryButton
+                                        : PrimaryButton
+                                "
+                                v-if="!allDoublesPlayed"
+                                type="button"
+                                class="min-h-[48px] justify-center"
+                                :disabled="pickTarget !== null || saving"
+                                @click="addRound"
+                                >{{ addRoundLabel }}</component
+                            >
+                            <p v-else class="text-sm text-muted">
+                                Every double has been played.
+                            </p>
+                        </template>
+                        <component
+                            :is="
+                                currentRoundEntered
+                                    ? SecondaryButton
+                                    : PrimaryButton
+                            "
+                            v-if="currentRound"
+                            type="button"
+                            class="min-h-[48px] flex-1 justify-center whitespace-nowrap"
+                            @click="startRoundEntry()"
+                            >{{
+                                currentRoundEntered
+                                    ? `Edit round ${currentRound.round_number}`
+                                    : `Enter round ${currentRound.round_number} scores`
+                            }}</component
+                        >
+                    </div>
                     <div
                         v-if="isEditor"
-                        class="flex items-center gap-3 border-t px-4 py-3"
+                        class="items-center gap-3 border-t px-4 py-3"
+                        :class="usesRoundEntry ? 'hidden sm:flex' : 'flex'"
                     >
                         <template v-if="can.score_all">
                             <PrimaryButton
@@ -1436,23 +1481,6 @@ const deleteGame = () => {
                             }}</PrimaryButton
                         >
                     </div>
-                </div>
-
-                <!-- Phone score entry: one player at a time -->
-                <div v-if="usesRoundEntry && currentRound" class="flex sm:hidden">
-                    <component
-                        :is="
-                            currentRoundEntered ? SecondaryButton : PrimaryButton
-                        "
-                        type="button"
-                        class="min-h-[48px] flex-1 justify-center"
-                        @click="startRoundEntry()"
-                        >{{
-                            currentRoundEntered
-                                ? `Edit round ${currentRound.round_number}`
-                                : `Enter round ${currentRound.round_number} scores`
-                        }}</component
-                    >
                 </div>
 
                 <!-- Manage players / teams (in progress only) -->
