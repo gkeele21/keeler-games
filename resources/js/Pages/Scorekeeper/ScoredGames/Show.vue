@@ -9,11 +9,13 @@ import RoundDouble from '@/Components/Scorekeeper/RoundDouble.vue';
 import DangerButton from '@/Components/Scorekeeper/DangerButton.vue';
 import InputLabel from '@/Components/Scorekeeper/InputLabel.vue';
 import PrimaryButton from '@/Components/Scorekeeper/PrimaryButton.vue';
+import RoundScoreList from '@/Components/Scorekeeper/RoundScoreList.vue';
 import SecondaryButton from '@/Components/Scorekeeper/SecondaryButton.vue';
 import TextInput from '@/Components/Scorekeeper/TextInput.vue';
 import { usePointerReorder } from '@/composables/usePointerReorder';
 import { doublesRule, unusedDoubles, type DoublesOrder } from '@/dominoes';
 import { playerColorAt } from '@/scorekeeperColors';
+import { ListBulletIcon } from '@heroicons/vue/24/outline';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
@@ -225,6 +227,46 @@ function sync() {
 sync();
 watch(() => props.rounds, sync, { deep: true });
 
+// Unsaved cells are also kept in this tab's storage. The live refresh reloads
+// the whole page after a deploy, which would otherwise drop typed scores.
+const draftKey = `scorecard-draft:${props.game.id}`;
+const restoreDraft = () => {
+    try {
+        const draft: Record<string, number | string> = JSON.parse(
+            sessionStorage.getItem(draftKey) ?? '{}',
+        );
+        Object.entries(draft).forEach(([key, value]) => {
+            const { roundId, competitorId, fieldKey } = parseCellKey(key);
+            if (inputs[roundId]?.[competitorId]?.[fieldKey] === undefined)
+                return;
+            if (!canEditCompetitor(competitorId)) return;
+            inputs[roundId][competitorId][fieldKey] = value;
+            dirty.add(key);
+        });
+    } catch {
+        // No storage, or an unreadable draft: start from the saved scores.
+    }
+};
+restoreDraft();
+watch(
+    [dirty, inputs],
+    () => {
+        const draft: Record<string, number | string> = {};
+        dirty.forEach((key) => {
+            const { roundId, competitorId, fieldKey } = parseCellKey(key);
+            draft[key] = inputs[roundId]?.[competitorId]?.[fieldKey] ?? '';
+        });
+        try {
+            if (dirty.size)
+                sessionStorage.setItem(draftKey, JSON.stringify(draft));
+            else sessionStorage.removeItem(draftKey);
+        } catch {
+            // Storage unavailable: scores still save normally.
+        }
+    },
+    { deep: true },
+);
+
 // Live refresh: poll for other people's saves while the game is in progress.
 const deleting = ref(false);
 const REFRESH_MS = 5000;
@@ -259,6 +301,10 @@ onUnmounted(() => {
 });
 
 const saving = ref(false);
+const saveFailed = ref(false);
+// A save asked for while another is in flight runs as soon as that one ends;
+// sending both at once would make Inertia drop the first one's result.
+let saveAgain = false;
 const hasUnsaved = computed(() => dirty.size > 0);
 
 const rules = computed(() => {
@@ -486,9 +532,63 @@ const addRound = () => {
     router.post(
         route('scorekeeper.games.rounds.add', props.game.id),
         {},
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                if (usesRoundEntry.value && isPhone()) startRoundEntry();
+            },
+        },
     );
 };
+
+// --- phone score entry -------------------------------------------------
+// With several scores per player the grid is too big for a phone, so phones
+// get a list of the round's players with one open at a time. It edits the same
+// cells as the grid.
+const usesRoundEntry = computed(() => isEditor.value && !singleField.value);
+// Matches the `sm` breakpoint the phone buttons hide at.
+const isPhone = () => window.matchMedia('(max-width: 639px)').matches;
+// Held by id: a round someone else adds must not swap in mid-entry.
+const entryRoundId = ref<number | null>(null);
+const entryRound = computed(() =>
+    usesRoundEntry.value
+        ? (props.rounds.find((r) => r.id === entryRoundId.value) ?? null)
+        : null,
+);
+const currentRound = computed(() => props.rounds[props.rounds.length - 1]);
+const startRoundEntry = (roundId = currentRoundId.value) => {
+    // Scores already typed into the grid are saved on the way in.
+    saveAll();
+    entryRoundId.value = roundId;
+};
+const entryPlayers = computed(() =>
+    props.competitors.map((c) => ({
+        id: c.id,
+        name: c.name,
+        color: colorFor(c.id),
+        members: props.game.team_based ? membersFor(c.id) : '',
+        editable: canEditCompetitor(c.id),
+    })),
+);
+const editEntry = (competitorId: number, fieldKey: string, value: string) => {
+    if (!entryRound.value) return;
+    inputs[entryRound.value.id][competitorId][fieldKey] = value;
+    markDirty(entryRound.value.id, competitorId, fieldKey);
+};
+// Everyone this person can score has something entered in the current round.
+const currentRoundEntered = computed(
+    () =>
+        currentRound.value !== undefined &&
+        props.competitors
+            .filter((c) => canEditCompetitor(c.id))
+            .every((c) =>
+                fields.value.some(
+                    (f) =>
+                        (inputs[currentRound.value.id]?.[c.id]?.[f.key] ??
+                            '') !== '',
+                ),
+            ),
+);
 
 // --- dominoes ----------------------------------------------------------
 // Each round starts with a double nobody has used yet. In-order games work
@@ -645,6 +745,10 @@ const toggleFocusedSign = () => {
 };
 
 const saveAll = () => {
+    if (saving.value) {
+        saveAgain = true;
+        return;
+    }
     const rounds: Record<
         number,
         Record<number, Record<string, number | null>>
@@ -674,13 +778,22 @@ const saveAll = () => {
     if (!submitted.size) return;
 
     saving.value = true;
+    let saved = false;
     router.patch(
         route('scorekeeper.games.scores.update', props.game.id),
         { rounds },
         {
             preserveScroll: true,
-            onFinish: () => (saving.value = false),
+            onFinish: () => {
+                saving.value = false;
+                saveFailed.value = !saved;
+                if (saveAgain) {
+                    saveAgain = false;
+                    saveAll();
+                }
+            },
             onSuccess: () => {
+                saved = true;
                 // The server now holds these values, so let the live refresh
                 // own them again — but only the ones that still match what we
                 // sent. A cell retyped mid-flight stays unsaved.
@@ -918,11 +1031,14 @@ const deleteGame = () => {
                             ></span>
                             Live
                         </span>
-                        <label for="sort-by" class="text-muted">Sort by</label>
+                        <label
+                            for="sort-by"
+                            class="sr-only text-muted sm:not-sr-only"
+                            >Sort by</label>
                         <select
                             id="sort-by"
                             v-model="sortBy"
-                            class="rounded-md border-border-strong bg-surface text-body text-sm shadow-sm focus:border-primary focus:ring-primary"
+                            class="min-w-0 flex-1 rounded-md sm:flex-none border-border-strong bg-surface text-body text-sm shadow-sm focus:border-primary focus:ring-primary"
                         >
                             <option value="manage">Order set in Manage</option>
                             <option value="total">Total</option>
@@ -938,7 +1054,7 @@ const deleteGame = () => {
                         </select>
                         <PrimaryButton
                             v-if="isEditor"
-                            class="ml-auto"
+                            class="ml-auto shrink-0"
                             data-save-all
                             :disabled="saving || !hasUnsaved"
                             @click="saveAll"
@@ -1149,6 +1265,18 @@ const deleteGame = () => {
                                                     ✎
                                                 </button>
                                             </span>
+                                            <button
+                                                v-if="usesRoundEntry"
+                                                type="button"
+                                                class="-ml-2 grid h-11 w-11 place-items-center rounded-lg text-muted hover:text-primary sm:hidden"
+                                                :aria-label="`Edit round ${r.round_number} one player at a time`"
+                                                title="Edit one player at a time"
+                                                @click="startRoundEntry(r.id)"
+                                            >
+                                                <ListBulletIcon
+                                                    class="h-5 w-5"
+                                                />
+                                            </button>
                                             <RoundDouble
                                                 v-if="r.starting_double !== null"
                                                 :value="r.starting_double"
@@ -1330,14 +1458,68 @@ const deleteGame = () => {
                         @pick="pickDouble"
                         @cancel="cancelPick"
                     />
+                    <!-- Phones, several scores per player: enter the round one
+                         player at a time. Only the next step is green, and
+                         saving scores typed into the grid comes first. -->
+                    <div
+                        v-if="usesRoundEntry"
+                        class="flex flex-wrap items-center gap-2 border-t px-4 py-3 sm:hidden"
+                    >
+                        <PrimaryButton
+                            v-if="hasUnsaved || saving"
+                            type="button"
+                            class="min-h-[48px] w-full justify-center"
+                            :disabled="saving"
+                            @click="saveAll"
+                            >{{
+                                saving ? 'Saving…' : 'Save scores'
+                            }}</PrimaryButton
+                        >
+                        <template v-if="can.score_all">
+                            <component
+                                :is="
+                                    hasUnsaved ||
+                                    (currentRound && !currentRoundEntered)
+                                        ? SecondaryButton
+                                        : PrimaryButton
+                                "
+                                v-if="!allDoublesPlayed"
+                                type="button"
+                                class="min-h-[48px] justify-center"
+                                :disabled="pickTarget !== null || saving"
+                                @click="addRound"
+                                >{{ addRoundLabel }}</component
+                            >
+                            <p v-else class="text-sm text-muted">
+                                Every double has been played.
+                            </p>
+                        </template>
+                        <component
+                            :is="
+                                hasUnsaved || currentRoundEntered
+                                    ? SecondaryButton
+                                    : PrimaryButton
+                            "
+                            v-if="currentRound"
+                            type="button"
+                            class="min-h-[48px] flex-1 justify-center whitespace-nowrap"
+                            @click="startRoundEntry()"
+                            >{{
+                                currentRoundEntered
+                                    ? `Edit round ${currentRound.round_number}`
+                                    : `Enter round ${currentRound.round_number} scores`
+                            }}</component
+                        >
+                    </div>
                     <div
                         v-if="isEditor"
-                        class="flex items-center gap-3 border-t px-4 py-3"
+                        class="items-center gap-3 border-t px-4 py-3"
+                        :class="usesRoundEntry ? 'hidden sm:flex' : 'flex'"
                     >
                         <template v-if="can.score_all">
                             <PrimaryButton
                                 v-if="!allDoublesPlayed"
-                                :disabled="pickTarget !== null"
+                                :disabled="pickTarget !== null || saving"
                                 @click="addRound"
                                 >{{ addRoundLabel }}</PrimaryButton
                             >
@@ -1626,6 +1808,23 @@ const deleteGame = () => {
                 </div>
             </div>
         </div>
+
+        <!-- Covers the screen; outside the spaced stack so it gets no margin -->
+        <RoundScoreList
+            v-if="entryRound"
+            :key="entryRound.id"
+            :game-name="game.name"
+            :round-number="entryRound.round_number"
+            :fields="fields"
+            :players="entryPlayers"
+            :values="inputs[entryRound.id] ?? {}"
+            :saving="saving"
+            :save-failed="saveFailed"
+            :has-unsaved="hasUnsaved"
+            @edit="editEntry"
+            @save="saveAll"
+            @close="entryRoundId = null"
+        />
     </ScorekeeperLayout>
 </template>
 

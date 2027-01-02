@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<!-- Review link: https://claude.ai/artifact/QPyayMi6xciDvwkaZxA21i -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Score one player</title>
+<meta name="claude:search" content="Clickable mockup comparing three phone designs for entering game scores one player at a time, with several score fields per round. Dark app screens in phone frames with working keypads. Also called a score entry or scorekeeper keypad mockup.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<script src="https://cdn.tailwindcss.com/3.4.17?plugins=forms"></script>
+<script>
+// Tokens copied from tailwind.config.js and resources/css/app.css
+const c = n => `rgb(var(--color-${n}) / <alpha-value>)`;
+tailwind.config = { theme: { extend: {
+  fontFamily: { sans: ['Figtree', 'system-ui', 'sans-serif'] },
+  colors: {
+    primary: { DEFAULT: c('primary'), hover: c('primary-hover') },
+    danger: c('danger'), info: c('info'), gold: c('gold'), bg: c('bg'),
+    surface: { DEFAULT: c('surface'), elevated: c('surface-elevated'), overlay: c('surface-overlay'), inset: c('surface-inset'), header: c('surface-header') },
+    body: c('text'), muted: c('text-muted'), subtle: c('text-subtle'),
+    border: { DEFAULT: c('border'), strong: c('border-strong') },
+  } } } };
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --color-bg: 64 64 64; --color-surface: 31 31 31; --color-surface-elevated: 38 38 38;
+  --color-surface-overlay: 51 51 51; --color-surface-inset: 15 15 15; --color-surface-header: 23 23 23;
+  --color-text: 245 245 245; --color-text-muted: 163 163 163; --color-text-subtle: 115 115 115;
+  --color-border: 64 64 64; --color-border-strong: 82 82 82;
+  --color-danger: 239 68 68; --color-info: 59 130 246; --color-gold: 234 179 8;
+  --color-primary: 87 208 37; --color-primary-hover: 77 184 32;
+}
+body { margin: 0; background: rgb(15 15 15); color: rgb(245 245 245); font-family: Figtree, system-ui, sans-serif; }
+button:focus-visible { outline: 2px solid rgb(var(--color-primary)); outline-offset: 2px; }
+.nums { font-variant-numeric: tabular-nums; }
+.strip { scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+button { touch-action: manipulation; }
+</style>
+</head>
+<body>
+<main class="mx-auto max-w-[1240px] px-4 py-10">
+  <header class="max-w-2xl">
+    <h1 class="text-3xl font-extrabold">Score one player at a time</h1>
+    <p class="mt-3 text-muted">GAM-25. Three ways to enter a round on a phone when each player has several scores. Every phone works: tap the keys, move between players, finish the round. Names, scores and Flip 7 field names are samples.</p>
+    <ul class="mt-4 list-disc space-y-1 pl-5 text-body">
+      <li>Which is quickest for a whole round, one-handed?</li>
+      <li>Is it always clear whose scores you are entering, and who is left?</li>
+      <li>Would you rather have the phone’s own keyboard (A, C) or number keys built into the page (B)?</li>
+    </ul>
+  </header>
+  <div id="options" class="mt-10 grid grid-cols-1 items-start gap-x-6 gap-y-14 lg:grid-cols-3"></div>
+  <p class="mt-12 max-w-2xl text-muted">In all three, scores save each time you move to another player, and × returns to the scoreboard. Larger screens keep today’s grid.</p>
+</main>
+
+<script>
+{
+const FIELDS = ['Number cards', 'Bonus cards', 'Flip 7 bonus'];
+const PLAYERS = [['Amy', '#57d025', 92], ['Ben', '#d946ef', 71], ['Carter', '#eab308', 118], ['Dana', '#3b82f6', 64], ['Elise', '#ef4444', 105], ['Frank', '#22d3ee', 83]]
+  .map(([name, hex, before]) => ({ name, hex, before }));
+const OPTS = {
+  A: { title: 'One player per screen', text: 'One player fills the screen, with the buttons sitting just above the phone’s keyboard. Tap a name to jump. Big and simple, but the phone’s keyboard still takes the bottom third and has no minus or next key.' },
+  B: { title: 'Built-in number keys', text: 'The phone’s keyboard never opens, so nothing moves or gets covered. Next goes through each score, then on to the next player, all with one thumb. Recommended.' },
+  C: { title: 'Player list', text: 'The whole round stays in view as a list, and the player you tap opens in place. Best for seeing everyone’s round at once, but with more players you scroll again.' },
+};
+const fresh = () => ({ round: 4, before: PLAYERS.map(p => p.before), v: [['34', '4', ''], ['27', '', ''], ['', '', ''], ['', '', ''], ['', '', ''], ['', '', '']], p: 2, f: 0, typed: false, board: false });
+const S = { A: fresh(), B: fresh(), C: fresh() };
+
+const svg = (d, k = 'h-5 w-5') => `<svg class="${k} shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const X = svg('M5 5l10 10M15 5L5 15'), CHECK = k => svg('M4 10.5l4 4 8-9', k), PREV = svg('M12 4l-6 6 6 6'), NEXT = svg('M8 4l6 6-6 6'), DEL = svg('M7 4h10v12H7l-5-6zM10 8l4 4M14 8l-4 4', 'h-6 w-6');
+const PRIMARY = 'inline-flex min-h-[48px] items-center justify-center gap-1 rounded-lg bg-primary px-4 font-semibold text-white hover:bg-primary-hover';
+const SECOND = 'inline-flex min-h-[48px] items-center justify-center gap-1 rounded-lg border border-border-strong bg-surface-overlay px-4 font-semibold text-body hover:bg-surface-elevated disabled:opacity-40';
+const act = (a, v = '') => `type="button" data-a="${a}" data-v="${v}"`;
+
+const sum = (s, i) => s.v[i].reduce((t, x) => t + (Number(x) || 0), 0);
+const done = (s, i) => s.v[i].some(x => x !== '');
+const last = PLAYERS.length - 1;
+const dot = (i, k = 'h-2.5 w-2.5') => `<span class="${k} shrink-0 rounded-full" style="background:${PLAYERS[i].hex}"></span>`;
+
+const top = s => `<div class="flex items-center border-b border-border bg-surface-header py-1 pl-4 pr-1">
+  <span class="font-semibold">Flip 7</span><span class="ml-2 text-sm text-muted">Round ${s.round}</span>
+  <button ${act('board')} aria-label="Back to scoreboard" class="ml-auto grid h-11 w-11 place-items-center rounded-lg text-muted hover:text-body">${X}</button></div>`;
+const strip = s => `<div class="strip flex gap-2 overflow-x-auto px-3 py-2">${PLAYERS.map((p, i) => `<button ${act('p', i)} ${i === s.p ? 'aria-current="true"' : ''} class="flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold ${i === s.p ? 'bg-surface-overlay text-body' : 'border-border text-muted'}" ${i === s.p ? `style="border-color:${p.hex}"` : ''}>${done(s, i) && i !== s.p ? `<span class="text-primary">${CHECK('h-4 w-4')}</span>` : dot(i)}${p.name}</button>`).join('')}</div>`;
+const who = s => `<div class="flex items-end justify-between px-4 pb-2 pt-1"><div><div class="text-2xl font-extrabold" style="color:${PLAYERS[s.p].hex}">${PLAYERS[s.p].name}</div><div class="nums text-sm text-muted">Game total ${s.before[s.p] + sum(s, s.p)}</div></div>
+  <div class="text-right"><div class="nums text-2xl font-extrabold">${sum(s, s.p)}</div><div class="text-sm text-muted">This round</div></div></div>`;
+const value = (s, i, k = 'text-xl') => `<span class="nums ${k} font-bold" style="color:${PLAYERS[s.p].hex}">${s.v[s.p][i]}</span>${i === s.f ? '<span class="ml-0.5 inline-block h-5 w-0.5 bg-primary"></span>' : ''}`;
+const ring = (s, i) => i === s.f ? 'border-primary ring-1 ring-primary' : 'border-border-strong';
+const rows = s => FIELDS.map((f, i) => `<button ${act('f', i)} class="flex min-h-[48px] w-full items-center justify-between text-left"><span class="text-body">${f}</span><span class="flex h-11 w-24 items-center justify-end rounded-lg border bg-surface-inset px-3 ${ring(s, i)}">${value(s, i)}</span></button>`).join('');
+
+// The phone's own numeric keyboard: drawn here, not something we would build.
+const phoneKeys = () => `<div class="bg-surface-overlay px-1.5 pb-4 pt-1.5"><div class="grid grid-cols-3 gap-1.5">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button ${act('k', n)} class="h-11 rounded-md bg-border-strong text-xl">${n}</button>`).join('')}<span></span><button ${act('k', 0)} class="h-11 rounded-md bg-border-strong text-xl">0</button><button ${act('del')} aria-label="Delete" class="grid h-11 place-items-center">${DEL}</button></div><p class="mt-2 text-center text-[13px] text-muted">Phone keyboard</p></div>`;
+const signKey = k => `<button ${act('sign')} aria-label="Make this score negative" class="${SECOND} ${k}">±</button>`;
+
+const SCREENS = {
+  A: s => `${top(s)}${strip(s)}${who(s)}<div class="flex-1 space-y-1 px-4">${rows(s)}</div>
+    <div class="flex gap-2 border-t border-border px-3 py-2"><button ${act('prev')} ${s.p ? '' : 'disabled'} aria-label="Previous player" class="${SECOND}">${PREV}</button>${signKey('w-12 text-lg')}<button ${act('next')} class="${PRIMARY} flex-1">${s.p < last ? `${PLAYERS[s.p + 1].name}${NEXT}` : 'Finish round'}</button></div>${phoneKeys()}`,
+  B: s => {
+    const key = 'h-[54px] rounded-lg border border-border bg-surface-elevated text-2xl font-semibold hover:bg-surface-overlay';
+    const label = s.f < FIELDS.length - 1 ? 'Next score' : s.p < last ? `Next: ${PLAYERS[s.p + 1].name}` : 'Finish round';
+    return `${top(s)}${strip(s)}${who(s)}<div class="grid flex-1 grid-cols-3 content-start gap-2 px-3 pt-2">${FIELDS.map((f, i) => `<button ${act('f', i)} class="rounded-lg border bg-surface-inset px-1 py-3 ${ring(s, i)}"><span class="block text-[13px] text-muted">${f}</span><span class="mt-1 flex h-9 items-center justify-center">${value(s, i, 'text-3xl')}</span></button>`).join('')}</div>
+    <div class="grid grid-cols-3 gap-2 px-3">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button ${act('k', n)} class="${key}">${n}</button>`).join('')}<button ${act('sign')} aria-label="Make this score negative" class="${key} text-muted">±</button><button ${act('k', 0)} class="${key}">0</button><button ${act('del')} aria-label="Delete" class="${key} grid place-items-center text-muted">${DEL}</button></div>
+    <div class="flex gap-2 px-3 pb-5 pt-2"><button ${act('back')} ${s.p || s.f ? '' : 'disabled'} aria-label="Back" class="${SECOND}">${PREV}</button><button ${act('step')} class="${PRIMARY} flex-1 text-lg">${label}</button></div>`;
+  },
+  C: s => `${top(s)}<div class="list min-h-0 flex-1 overflow-y-auto">${PLAYERS.map((p, i) => i === s.p
+      ? `<div data-open class="border-b border-border bg-surface-elevated px-4 py-2"><div class="flex items-center gap-2">${dot(i)}<span class="text-lg font-bold" style="color:${p.hex}">${p.name}</span><span class="nums ml-auto text-lg font-bold">${sum(s, i)}</span></div>${rows(s)}<div class="mt-1 flex gap-2">${signKey('w-12 text-lg')}<button ${act('next')} class="${PRIMARY} flex-1">${i < last ? `Next: ${PLAYERS[i + 1].name}` : 'Finish round'}</button></div></div>`
+      : `<button ${act('p', i)} class="flex min-h-[48px] w-full items-center gap-2 border-b border-border px-4 text-left">${dot(i)}<span class="font-semibold">${p.name}</span><span class="nums ml-auto ${done(s, i) ? 'font-bold' : 'text-sm text-muted'}">${done(s, i) ? sum(s, i) : 'Not entered'}</span></button>`).join('')}</div>${phoneKeys()}`,
+};
+const board = s => {
+  const left = PLAYERS.filter((p, i) => !done(s, i)).length;
+  const order = PLAYERS.map((p, i) => i).sort((a, b) => s.before[b] + sum(s, b) - s.before[a] - sum(s, a));
+  return `<div class="flex min-h-[53px] items-center border-b border-border bg-surface-header px-4"><span class="font-semibold">Flip 7</span><span class="ml-2 text-sm text-muted">First to 200</span></div>
+  <div class="flex-1 px-4 pt-4"><h3 class="text-xl font-bold">Scoreboard</h3><p class="mt-1 text-muted">${left ? `Round ${s.round}: ${left} still to enter` : `Round ${s.round} is saved`}</p>
+  <table class="nums mt-3 w-full"><thead class="text-sm text-muted"><tr><th class="py-2 text-left font-medium">Player</th><th class="text-right font-medium">Round ${s.round}</th><th class="text-right font-medium">Total</th></tr></thead><tbody>${order.map(i => `<tr class="border-t border-border"><td class="py-2.5"><span class="flex items-center gap-2 font-semibold">${dot(i)}${PLAYERS[i].name}</span></td><td class="text-right">${done(s, i) ? sum(s, i) : '–'}</td><td class="text-right font-bold" style="color:${PLAYERS[i].hex}">${s.before[i] + sum(s, i)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="flex gap-2 px-3 pb-5 pt-2">${left ? `<button ${act('enter')} class="${PRIMARY} flex-1">Enter scores</button>` : `<button ${act('enter')} class="${SECOND}">Edit round</button><button ${act('round')} class="${PRIMARY} flex-1">Add round ${s.round + 1}</button>`}</div>`;
+};
+
+const root = document.getElementById('options');
+root.innerHTML = Object.entries(OPTS).map(([k, o]) => `<section class="mx-auto flex w-full max-w-[390px] flex-col"><h2 class="text-xl font-bold">${k}. ${o.title}</h2><p class="mb-4 mt-2 text-muted lg:min-h-[100px]">${o.text}</p><div id="phone-${k}" data-o="${k}" class="flex h-[690px] flex-col overflow-hidden rounded-[28px] border-4 border-border bg-surface"></div></section>`).join('');
+
+const draw = k => {
+  const el = document.getElementById('phone-' + k), s = S[k];
+  const f = el.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const sx = el.querySelector('.strip')?.scrollLeft || 0, sy = el.querySelector('.list')?.scrollTop || 0;
+  el.innerHTML = s.board ? board(s) : SCREENS[k](s);
+  // Keep the current player in view without moving the page itself.
+  const st = el.querySelector('.strip'), cur = st?.querySelector('[aria-current]');
+  if (cur) { st.scrollLeft = sx; const a = cur.getBoundingClientRect(), b = st.getBoundingClientRect(); if (a.left < b.left + 12 || a.right > b.right - 12) st.scrollLeft += a.left - b.left - 80; }
+  const li = el.querySelector('.list'), open = li?.querySelector('[data-open]');
+  if (open) { li.scrollTop = sy; const a = open.getBoundingClientRect(), b = li.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) li.scrollTop += a.top - b.top - 49; }
+  if (f) el.querySelector(`[data-a="${f.a}"][data-v="${f.v}"]`)?.focus({ preventScroll: true });
+};
+const go = (s, p, f = 0) => { s.typed = false; if (p > last) s.board = true; else { s.p = p; s.f = f; } };
+const ACTS = {
+  k: (s, v) => { const c = s.typed ? s.v[s.p][s.f] : ''; if (c.replace('-', '').length < 3) s.v[s.p][s.f] = c === '0' ? v : c + v; s.typed = true; },
+  del: s => { s.v[s.p][s.f] = s.v[s.p][s.f].slice(0, -1).replace(/^-$/, ''); s.typed = true; },
+  sign: s => { const n = Number(s.v[s.p][s.f]); if (n) s.v[s.p][s.f] = String(-n); },
+  f: (s, v) => go(s, s.p, +v), p: (s, v) => go(s, +v),
+  prev: s => go(s, s.p - 1), next: s => go(s, s.p + 1),
+  step: s => s.f < FIELDS.length - 1 ? go(s, s.p, s.f + 1) : go(s, s.p + 1),
+  back: s => s.f ? go(s, s.p, s.f - 1) : go(s, s.p - 1, FIELDS.length - 1),
+  board: s => { s.board = true; },
+  enter: s => { s.board = false; const i = PLAYERS.findIndex((p, n) => !done(s, n)); go(s, i < 0 ? 0 : i); },
+  round: s => { s.before = s.before.map((b, i) => b + sum(s, i)); s.v = PLAYERS.map(() => ['', '', '']); s.round++; s.board = false; go(s, 0); },
+};
+root.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const k = b.closest('[data-o]').dataset.o;
+  ACTS[b.dataset.a](S[k], b.dataset.v); draw(k);
+});
+Object.keys(OPTS).forEach(draw);
+}
+</script>
+</body>
+</html>
