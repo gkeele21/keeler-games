@@ -50,7 +50,7 @@ class PlayerController extends Controller
             'name' => 'required|string|max:255',
         ]);
 
-        $player->update(['name' => $validated['name']]);
+        $player->rename($validated['name']);
 
         return back()->with('success', 'Player updated.');
     }
