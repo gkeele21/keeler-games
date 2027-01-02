@@ -546,12 +546,6 @@ const currentRoundEntered = computed(
                 ),
             ),
 );
-const canAddRound = computed(
-    () =>
-        props.can.score_all &&
-        !allDoublesPlayed.value &&
-        pickTarget.value === null,
-);
 
 // --- dominoes ----------------------------------------------------------
 // Each round starts with a double nobody has used yet. In-order games work
@@ -927,34 +921,6 @@ const deleteGame = () => {
                     <span>A completion condition has been met.</span>
                     <PrimaryButton v-if="can.score_all" @click="completeGame"
                         >Complete game</PrimaryButton
-                    >
-                </div>
-
-                <!-- Phone score entry: one player at a time -->
-                <div v-if="usesRoundEntry" class="flex gap-2 sm:hidden">
-                    <component
-                        :is="
-                            currentRoundEntered ? SecondaryButton : PrimaryButton
-                        "
-                        v-if="currentRound"
-                        type="button"
-                        class="min-h-[48px] flex-1 justify-center"
-                        @click="startRoundEntry()"
-                        >{{
-                            currentRoundEntered
-                                ? `Edit round ${currentRound.round_number}`
-                                : `Enter round ${currentRound.round_number} scores`
-                        }}</component
-                    >
-                    <PrimaryButton
-                        v-if="
-                            canAddRound && (!currentRound || currentRoundEntered)
-                        "
-                        type="button"
-                        class="min-h-[48px] flex-1 justify-center"
-                        :disabled="saving"
-                        @click="addRound"
-                        >{{ addRoundLabel }}</PrimaryButton
                     >
                 </div>
 
@@ -1470,6 +1436,23 @@ const deleteGame = () => {
                             }}</PrimaryButton
                         >
                     </div>
+                </div>
+
+                <!-- Phone score entry: one player at a time -->
+                <div v-if="usesRoundEntry && currentRound" class="flex sm:hidden">
+                    <component
+                        :is="
+                            currentRoundEntered ? SecondaryButton : PrimaryButton
+                        "
+                        type="button"
+                        class="min-h-[48px] flex-1 justify-center"
+                        @click="startRoundEntry()"
+                        >{{
+                            currentRoundEntered
+                                ? `Edit round ${currentRound.round_number}`
+                                : `Enter round ${currentRound.round_number} scores`
+                        }}</component
+                    >
                 </div>
 
                 <!-- Manage players / teams (in progress only) -->
