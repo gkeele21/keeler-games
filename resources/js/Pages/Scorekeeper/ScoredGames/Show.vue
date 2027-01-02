@@ -227,6 +227,46 @@ function sync() {
 sync();
 watch(() => props.rounds, sync, { deep: true });
 
+// Unsaved cells are also kept in this tab's storage. The live refresh reloads
+// the whole page after a deploy, which would otherwise drop typed scores.
+const draftKey = `scorecard-draft:${props.game.id}`;
+const restoreDraft = () => {
+    try {
+        const draft: Record<string, number | string> = JSON.parse(
+            sessionStorage.getItem(draftKey) ?? '{}',
+        );
+        Object.entries(draft).forEach(([key, value]) => {
+            const { roundId, competitorId, fieldKey } = parseCellKey(key);
+            if (inputs[roundId]?.[competitorId]?.[fieldKey] === undefined)
+                return;
+            if (!canEditCompetitor(competitorId)) return;
+            inputs[roundId][competitorId][fieldKey] = value;
+            dirty.add(key);
+        });
+    } catch {
+        // No storage, or an unreadable draft: start from the saved scores.
+    }
+};
+restoreDraft();
+watch(
+    [dirty, inputs],
+    () => {
+        const draft: Record<string, number | string> = {};
+        dirty.forEach((key) => {
+            const { roundId, competitorId, fieldKey } = parseCellKey(key);
+            draft[key] = inputs[roundId]?.[competitorId]?.[fieldKey] ?? '';
+        });
+        try {
+            if (dirty.size)
+                sessionStorage.setItem(draftKey, JSON.stringify(draft));
+            else sessionStorage.removeItem(draftKey);
+        } catch {
+            // Storage unavailable: scores still save normally.
+        }
+    },
+    { deep: true },
+);
+
 // Live refresh: poll for other people's saves while the game is in progress.
 const deleting = ref(false);
 const REFRESH_MS = 5000;
@@ -516,8 +556,11 @@ const entryRound = computed(() =>
         : null,
 );
 const currentRound = computed(() => props.rounds[props.rounds.length - 1]);
-const startRoundEntry = (roundId = currentRoundId.value) =>
-    (entryRoundId.value = roundId);
+const startRoundEntry = (roundId = currentRoundId.value) => {
+    // Scores already typed into the grid are saved on the way in.
+    saveAll();
+    entryRoundId.value = roundId;
+};
 const entryPlayers = computed(() =>
     props.competitors.map((c) => ({
         id: c.id,
@@ -1416,15 +1459,27 @@ const deleteGame = () => {
                         @cancel="cancelPick"
                     />
                     <!-- Phones, several scores per player: enter the round one
-                         player at a time. Only the next step is green. -->
+                         player at a time. Only the next step is green, and
+                         saving scores typed into the grid comes first. -->
                     <div
                         v-if="usesRoundEntry"
                         class="flex flex-wrap items-center gap-2 border-t px-4 py-3 sm:hidden"
                     >
+                        <PrimaryButton
+                            v-if="hasUnsaved || saving"
+                            type="button"
+                            class="min-h-[48px] w-full justify-center"
+                            :disabled="saving"
+                            @click="saveAll"
+                            >{{
+                                saving ? 'Saving…' : 'Save scores'
+                            }}</PrimaryButton
+                        >
                         <template v-if="can.score_all">
                             <component
                                 :is="
-                                    currentRound && !currentRoundEntered
+                                    hasUnsaved ||
+                                    (currentRound && !currentRoundEntered)
                                         ? SecondaryButton
                                         : PrimaryButton
                                 "
@@ -1441,7 +1496,7 @@ const deleteGame = () => {
                         </template>
                         <component
                             :is="
-                                currentRoundEntered
+                                hasUnsaved || currentRoundEntered
                                     ? SecondaryButton
                                     : PrimaryButton
                             "
